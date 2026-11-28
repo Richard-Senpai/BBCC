@@ -20,7 +20,7 @@ export type DeleteMessageResponse =
   | { success: false; error: string }
 
 /**
- * Post a new message to the fellowship community wall.
+ * Post a new message to BBCC CHAT.
  * Supports text, photo attachment, or both.
  */
 export async function postMessage(
@@ -92,10 +92,11 @@ export async function postMessage(
 }
 
 /**
- * Delete a message from the fellowship community wall.
+ * Delete a message from BBCC CHAT.
  * Allowed if the caller is the author of the message or an administrator.
  * Automatically cleans up any attached photo from storage.
  */
+
 export async function deleteMessage(
   messageId: string
 ): Promise<{ success: boolean; error?: string }> {

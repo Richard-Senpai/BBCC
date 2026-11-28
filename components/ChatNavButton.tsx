@@ -111,13 +111,13 @@ export default function ChatNavButton({ className = '' }: ChatNavButtonProps) {
     <Link
       href="/community"
       onClick={handleClick}
-      title={hasUnread ? 'Unread messages on Fellowship Wall' : 'Fellowship Wall'}
-      aria-label="Community Chat"
+      title={hasUnread ? 'Unread messages on BBCC CHAT' : 'BBCC CHAT'}
+      aria-label="BBCC CHAT"
       className={`relative w-8 h-8 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-ink)] transition shadow-2xs cursor-pointer select-none ${className}`}
     >
       <MessageSquare size={15} strokeWidth={1.75} />
 
-      {/* Unread chat indicator: small solid orange dot on the community chat icon */}
+      {/* Unread chat indicator: small solid orange dot on the BBCC CHAT icon */}
       {hasUnread && (
         <span
           data-testid="chat-unread-dot"
@@ -127,4 +127,5 @@ export default function ChatNavButton({ className = '' }: ChatNavButtonProps) {
       )}
     </Link>
   )
+
 }

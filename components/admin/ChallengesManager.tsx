@@ -36,8 +36,10 @@ import {
   Check,
   ListOrdered,
   TrendingUp,
+  RotateCcw,
 } from 'lucide-react'
 import UserAvatar from '@/components/UserAvatar'
+import ShareButton from '@/components/ShareButton'
 import { LessonContentEditorModal } from '@/components/admin/course-editor/LessonContentEditorModal'
 import CourseProgressModal from '@/components/admin/CourseProgressModal'
 import {
@@ -59,7 +61,9 @@ import {
   reorderCourseLessons,
   getCourseLessonProgressStats,
   extendMemberCourseAccess,
+  resetChallengeShareCode,
 } from '@/lib/actions/admin'
+
 import type {
   ChallengeWithStats,
   EnrollmentMode,
@@ -120,6 +124,8 @@ export default function ChallengesManager({
   const [deletingChallenge, setDeletingChallenge] = useState<ChallengeWithStats | null>(null)
   const [courseOutlineChallenge, setCourseOutlineChallenge] = useState<ChallengeWithStats | null>(null)
   const [progressCourse, setProgressCourse] = useState<ChallengeWithStats | null>(null)
+  const [resettingLinkChallenge, setResettingLinkChallenge] = useState<ChallengeWithStats | null>(null)
+
 
   // Quick actions
   const [togglingPublishId, setTogglingPublishId] = useState<string | null>(null)
@@ -511,6 +517,27 @@ export default function ChallengesManager({
                         </>
                       )}
 
+                      <ShareButton
+                        shareCode={c.share_code}
+                        name={c.name}
+                        isAdmin={true}
+                        isPublished={isCourse ? c.is_published : true}
+                        variant="secondary"
+                      />
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setResettingLinkChallenge(c)
+                        }}
+                        className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/10 rounded-md border border-transparent hover:border-amber-500/20 transition flex items-center gap-1 cursor-pointer"
+                        title="Reset share link"
+                      >
+                        <RotateCcw size={11} />
+                        <span>Reset link</span>
+                      </button>
+
                       <button
                         type="button"
                         onClick={(e) => {
@@ -524,6 +551,7 @@ export default function ChallengesManager({
                         <span>Edit</span>
                       </button>
                     </div>
+
 
                     <button
                       type="button"
@@ -624,9 +652,105 @@ export default function ChallengesManager({
           }}
         />
       )}
+
+      {/* ── RESET LINK MODAL ──────────────────────────────────── */}
+      {resettingLinkChallenge && (
+        <ResetLinkModal
+          challenge={resettingLinkChallenge}
+          onClose={() => setResettingLinkChallenge(null)}
+          onReset={() => {
+            setResettingLinkChallenge(null)
+            router.refresh()
+          }}
+        />
+      )}
     </section>
   )
 }
+
+/* ─────────────────────────────────────────────────────────────
+   RESET LINK CONFIRMATION MODAL
+   ───────────────────────────────────────────────────────────── */
+function ResetLinkModal({
+  challenge,
+  onClose,
+  onReset,
+}: {
+  challenge: ChallengeWithStats
+  onClose: () => void
+  onReset: (newCode: string) => void
+}) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function handleConfirm() {
+    setLoading(true)
+    setError(null)
+    const res = await resetChallengeShareCode(challenge.id)
+    const code = res.share_code || res.newShareCode
+    if (res.success && code) {
+      onReset(code)
+    } else {
+
+      setError(res.error || 'Failed to reset share link')
+      setLoading(false)
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+      <div className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+          <AlertTriangle size={24} />
+        </div>
+        <div>
+          <h3 className="text-base font-bold text-[var(--text-ink)]">
+            Reset Share Link?
+          </h3>
+          <p className="text-xs text-[var(--text-muted)] mt-1.5 leading-relaxed">
+            Resetting the link for <strong className="text-[var(--text-ink)]">{challenge.name}</strong> will generate a new unique link and <strong className="text-red-600 dark:text-red-400">immediately invalidate the old link</strong>. Anyone who clicks the old link will see that it is no longer available.
+          </p>
+        </div>
+
+        {error && (
+          <p className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 px-3 py-2 rounded-xl">
+            {error}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+            className="px-3 py-2 rounded-xl border border-[var(--border-hairline)] text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text-ink)] transition cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={loading}
+            className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+          >
+            {loading ? (
+              <>
+                <Loader2 size={13} className="animate-spin" />
+                <span>Resetting…</span>
+              </>
+            ) : (
+              <>
+                <RotateCcw size={13} />
+                <span>Reset Link Now</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 
 
 /* ─────────────────────────────────────────────────────────────

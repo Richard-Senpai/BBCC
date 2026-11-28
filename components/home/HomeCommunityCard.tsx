@@ -71,7 +71,7 @@ export default function HomeCommunityCard() {
             <div>
               <div className="flex items-center gap-2">
                 <h4 className="text-sm font-bold text-[var(--text-ink)] font-serif group-hover:text-[var(--flame-accent)] transition-colors">
-                  Fellowship Wall
+                  BBCC CHAT
                 </h4>
                 {hasUnread && (
                   <span className="text-[10px] font-bold text-[var(--flame-accent)] bg-[var(--flame-subtle)] px-1.5 py-0.2 rounded-full">
@@ -83,6 +83,7 @@ export default function HomeCommunityCard() {
                 Pray in agreement and encourage brethren across Ile-Ife
               </p>
             </div>
+
           </div>
 
           <div className="shrink-0 p-2 rounded-xl text-[var(--text-muted)] group-hover:text-[var(--flame-accent)] group-hover:translate-x-0.5 transition">

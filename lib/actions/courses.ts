@@ -243,6 +243,7 @@ export async function getMemberCoursesHubData(): Promise<HubCourseItem[]> {
       can_access: canAccess,
       card_state: cardState,
       next_uncompleted_lesson_id: nextLessonId,
+      share_code: course.share_code ?? null,
     }
   })
 

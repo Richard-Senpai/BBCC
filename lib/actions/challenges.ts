@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { SELECTED_CHALLENGE_COOKIE } from '@/lib/challenge-session'
-import type { ChallengeStatus, EnrollmentMode, EnrollmentStatus } from '@/lib/types'
+import type { ChallengeStatus, EnrollmentMode, EnrollmentStatus, SharePreview, Challenge } from '@/lib/types'
 
 export interface HubChallengeItem {
   id: string
@@ -28,6 +28,7 @@ export interface HubChallengeItem {
   progress_pct: number
   created_at?: string | null
   description?: string | null
+  share_code?: string | null
 }
 
 export interface HubDataResponse {
@@ -222,6 +223,9 @@ export async function getMemberHubData(): Promise<HubDataResponse> {
           user_rank: null,
           total_participants: 0,
           progress_pct: 0,
+          created_at: c.created_at || null,
+          description: c.description || null,
+          share_code: c.share_code || null,
         }
       }
 
@@ -247,6 +251,9 @@ export async function getMemberHubData(): Promise<HubDataResponse> {
           user_rank: null,
           total_participants: 0,
           progress_pct: 0,
+          created_at: c.created_at || null,
+          description: c.description || null,
+          share_code: c.share_code || null,
         }
       }
 
@@ -301,6 +308,7 @@ export async function getMemberHubData(): Promise<HubDataResponse> {
         progress_pct: pct,
         created_at: c.created_at || null,
         description: c.description || null,
+        share_code: c.share_code || null,
       }
     })
   )
@@ -439,4 +447,111 @@ export async function requestChallengeEnrollment(challengeId: string): Promise<{
     }
   }
 }
+
+/**
+ * Public preview reader for shareable links.
+ * Calls SECURITY DEFINER function `get_share_preview(share_code)`.
+ * Callable by both anonymous visitors and authenticated members.
+ * Returns only safe fields (name, type, description, status, start_date, enrollment_mode).
+ * Unpublished courses and unknown codes return { status: 'unavailable' }.
+ */
+export async function getSharePreview(shareCode: string): Promise<SharePreview> {
+  try {
+    const supabase = await createClient()
+    const code = (shareCode || '').trim()
+    if (!code) {
+      return { status: 'unavailable' }
+    }
+
+    // 1. Try public RPC function first
+    const { data, error } = await (supabase.rpc as any)('get_share_preview', {
+      p_share_code: code,
+    })
+
+    if (!error && data) {
+      return data as SharePreview
+    }
+
+
+    // Fallback: If migration has not yet been applied, query safely
+    const { data: challenge } = await supabase
+      .from('challenges')
+      .select('name, type, description, start_date, duration_days, timezone, enrollment_mode, is_published')
+      .eq('share_code', code)
+      .maybeSingle()
+
+    if (!challenge) {
+      return { status: 'unavailable' }
+    }
+
+    if (challenge.type === 'course') {
+      if (!challenge.is_published) {
+        return { status: 'unavailable' }
+      }
+      return {
+        name: challenge.name,
+        type: 'course',
+        description: challenge.description,
+        status: 'published',
+        start_date: null,
+        enrollment_mode: challenge.enrollment_mode as any,
+      }
+    }
+
+    // Daily challenge
+    const tz = challenge.timezone || 'Africa/Lagos'
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date())
+    const startStr = challenge.start_date || '2026-01-01'
+    const duration = challenge.duration_days || 40
+    const endDateTime = new Date(new Date(startStr + 'T00:00:00Z').getTime() + (duration - 1) * 86400000)
+    const endStr = endDateTime.toISOString().split('T')[0]
+
+    let status: 'upcoming' | 'active' | 'completed' = 'active'
+    if (todayStr < startStr) {
+      status = 'upcoming'
+    } else if (todayStr > endStr) {
+      status = 'completed'
+    }
+
+    return {
+      name: challenge.name,
+      type: 'daily',
+      description: challenge.description,
+      status,
+      start_date: status === 'upcoming' ? challenge.start_date : null,
+      enrollment_mode: challenge.enrollment_mode as any,
+    }
+  } catch (err) {
+    console.error('[getSharePreview] Error:', err)
+    return { status: 'unavailable' }
+  }
+}
+
+/**
+ * Fetch challenge by share code for authenticated members.
+ * Returns null if not found or if member RLS does not permit reading (e.g. unpublished course for non-admin).
+ */
+export async function getChallengeByShareCode(shareCode: string): Promise<Challenge | null> {
+  try {
+    const supabase = await createClient()
+    const code = (shareCode || '').trim()
+    if (!code) return null
+
+    const { data, error } = await supabase
+      .from('challenges')
+      .select('*')
+      .eq('share_code', code)
+      .maybeSingle()
+
+    if (error || !data) {
+      return null
+    }
+
+    return data as Challenge
+  } catch (err) {
+    console.error('[getChallengeByShareCode] Error:', err)
+    return null
+  }
+}
+
 

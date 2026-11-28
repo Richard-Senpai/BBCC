@@ -1,17 +1,22 @@
 import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { sanitizeNextUrl, NEXT_DESTINATION_COOKIE } from '@/lib/share-utils'
 import type { Profile } from '@/lib/types'
 
 /**
  * Supabase email confirmation callback.
  * Supabase redirects here after the user clicks the confirmation link in their email.
- * We exchange the code for a session, then route based on role.
+ * We exchange the code for a session, then route based on role and destination.
  */
 export async function GET(request: Request) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  // next=<path> can be passed to redirect somewhere specific after login
-  const next = searchParams.get('next') ?? '/home'
+  
+  const cookieStore = await cookies()
+  const rawNext = searchParams.get('next')
+  const cookieNext = cookieStore.get(NEXT_DESTINATION_COOKIE)?.value
+  const targetNext = sanitizeNextUrl(rawNext) || sanitizeNextUrl(cookieNext)
 
   if (code) {
     const supabase = await createClient()
@@ -30,19 +35,35 @@ export async function GET(request: Request) {
           .eq('id', user.id)
           .single()) as { data: Pick<Profile, 'role' | 'status'> | null; error: unknown }
 
-        let destination = next
+        const responseHeaders = new Headers()
+
+        let destination = targetNext || '/home'
         if (profile?.role === 'admin') {
-          destination = '/admin'
+          destination = targetNext || '/admin'
         } else if (profile?.status === 'pending' || profile?.status === 'rejected') {
+          // Remember destination in cookie so it's restored after pastoral approval
+          if (targetNext) {
+            cookieStore.set(NEXT_DESTINATION_COOKIE, targetNext, {
+              path: '/',
+              maxAge: 60 * 60 * 24 * 7, // 7 days
+              sameSite: 'lax',
+            })
+          }
           destination = '/pending'
-        } else if (destination === '/dashboard' || destination === '/hub') {
-          destination = '/home'
+        } else {
+          // Approved member
+          if (targetNext) {
+            cookieStore.delete(NEXT_DESTINATION_COOKIE)
+          } else if (destination === '/dashboard' || destination === '/hub') {
+            destination = '/home'
+          }
         }
 
         return NextResponse.redirect(`${origin}${destination}`)
       }
     }
   }
+
 
   // If something went wrong, redirect to login with an error hint
   return NextResponse.redirect(`${origin}/login?error=auth_callback_failed`)

@@ -87,7 +87,17 @@ export type Challenge = {
   access_end_date?: string | null
   access_days?: number | null
   last_notified_challenge_day?: number
+  share_code?: string | null
   created_at: string
+}
+
+export type SharePreview = {
+  status: 'upcoming' | 'active' | 'completed' | 'published' | 'unavailable'
+  name?: string | null
+  type?: 'daily' | 'course' | null
+  description?: string | null
+  start_date?: string | null
+  enrollment_mode?: EnrollmentMode | null
 }
 
 export type ChallengeWithStatus = Challenge & {
@@ -252,6 +262,7 @@ export interface HubCourseItem {
   can_access: boolean
   card_state: MemberCourseCardState
   next_uncompleted_lesson_id: string | null
+  share_code?: string | null
 }
 
 export type LessonOutlineStatus = 'completed' | 'current' | 'locked'
@@ -534,6 +545,7 @@ export type Database = {
           access_days?: number | null
           last_notified_challenge_day?: number
           created_at?: string
+          share_code?: string | null
         }
         Update: {
           id?: string
@@ -550,8 +562,10 @@ export type Database = {
           access_days?: number | null
           last_notified_challenge_day?: number
           created_at?: string
+          share_code?: string | null
         }
         Relationships: []
+
       }
       course_lessons: {
         Row: CourseLesson
@@ -991,7 +1005,16 @@ export type Database = {
         Args: { target_lesson_id: string }
         Returns: { success: boolean; lesson_id: string; completed_course: boolean }
       }
+      get_share_preview: {
+        Args: { p_share_code: string }
+        Returns: SharePreview
+      }
+      reset_challenge_share_code: {
+        Args: { target_challenge_id: string }
+        Returns: string
+      }
     }
+
   }
 }
 

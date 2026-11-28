@@ -18,6 +18,7 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { startMemberCourse } from '@/lib/actions/courses'
+import ShareButton from '@/components/ShareButton'
 import type { MemberLessonOutlineItem } from '@/lib/types'
 
 interface CourseOutlineViewProps {
@@ -31,6 +32,7 @@ interface CourseOutlineViewProps {
     timezone: string | null
     is_published: boolean
     enrollment_mode: string
+    share_code?: string | null
   }
   lessons: MemberLessonOutlineItem[]
   isStarted: boolean
@@ -41,6 +43,7 @@ interface CourseOutlineViewProps {
   isAdmin?: boolean
   isPreview?: boolean
 }
+
 
 export default function CourseOutlineView({
   course,
@@ -130,6 +133,15 @@ export default function CourseOutlineView({
           </Link>
 
           <div className="flex items-center gap-2">
+            {course.share_code && (
+              <ShareButton
+                shareCode={course.share_code}
+                name={course.name}
+                isAdmin={isAdmin}
+                isPublished={course.is_published}
+                variant="secondary"
+              />
+            )}
             {isCourseFinished && (
               <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20">
                 <CheckCircle2 size={12} strokeWidth={2.2} />
@@ -139,6 +151,7 @@ export default function CourseOutlineView({
           </div>
         </div>
       </header>
+
 
       {/* ── Main Container ──────────────────────────────────── */}
       <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 space-y-6">

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition, useEffect } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   Settings,
   Sparkles,
@@ -15,9 +16,15 @@ import {
   CheckCircle2,
   Clock,
   ShieldAlert,
+  Link2,
+  RotateCcw,
+  Loader2,
 } from 'lucide-react'
-import { updateChallenge, seedChallengeDays } from '@/lib/actions/admin'
+import ShareButton from '@/components/ShareButton'
+import { getShareUrl } from '@/lib/share-utils'
+import { updateChallenge, seedChallengeDays, resetChallengeShareCode } from '@/lib/actions/admin'
 import type { ChallengeWithStats, CourseAccessMode, EnrollmentMode } from '@/lib/types'
+
 
 interface ScheduleSettingsCardProps {
   challenge: ChallengeWithStats | null
@@ -46,6 +53,7 @@ export default function ScheduleSettingsCard({
   hasChallengeDays = false,
   existingDaysCount = 0,
 }: ScheduleSettingsCardProps) {
+  const router = useRouter()
   const isCourse = challenge?.type === 'course'
 
   // Daily Challenge State
@@ -62,9 +70,14 @@ export default function ScheduleSettingsCard({
   const [accessDays, setAccessDays] = useState<number>(challenge?.access_days ?? 30)
   const [isPublished, setIsPublished] = useState<boolean>(Boolean(challenge?.is_published))
 
+  // Share link reset state
+  const [isResettingLink, setIsResettingLink] = useState(false)
+  const [confirmResetLink, setConfirmResetLink] = useState(false)
+
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [isPending, startTransition] = useTransition()
   const [isSeeding, startSeedTransition] = useTransition()
+
 
   // Keep state in sync whenever selected challenge changes
   useEffect(() => {
@@ -547,7 +560,83 @@ export default function ScheduleSettingsCard({
           </div>
         )}
 
+        {/* Shareable Link Box */}
+        <div className="p-3.5 bg-[var(--bg-subtle)] rounded-xl border border-[var(--border-hairline)] space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-[var(--text-ink)] flex items-center gap-1.5">
+              <Link2 size={13} className="text-[var(--flame-accent)]" />
+              <span>Shareable Join Link</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              <ShareButton
+                shareCode={challenge.share_code}
+                name={challenge.name}
+                isAdmin={true}
+                isPublished={isCourse ? isPublished : true}
+                variant="secondary"
+              />
+              <button
+                type="button"
+                onClick={() => setConfirmResetLink(true)}
+                className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/10 rounded-lg border border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer"
+                title="Reset share link"
+              >
+                <RotateCcw size={11} />
+                <span>Reset link</span>
+              </button>
+            </div>
+          </div>
+          <p className="text-[10px] text-[var(--text-muted)] font-mono break-all bg-[var(--bg-surface)] px-2.5 py-1.5 rounded-lg border border-[var(--border-hairline)] select-all">
+            {getShareUrl(challenge.share_code || '')}
+          </p>
+          <p className="text-[10px] text-[var(--text-muted)]">
+            Members can use this link to access or request entry. Resetting generates a new link and invalidates the previous one.
+          </p>
+        </div>
+
+        {confirmResetLink && (
+          <div className="p-3 bg-amber-500/10 border border-amber-500/25 rounded-xl space-y-2">
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle size={14} />
+              <span>Reset this share link?</span>
+            </p>
+            <p className="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              Anyone with the current link will no longer be able to use it to join. A new link will be created immediately.
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isResettingLink}
+                onClick={async () => {
+                  setIsResettingLink(true)
+                  const res = await resetChallengeShareCode(challenge.id)
+                  setIsResettingLink(false)
+                  setConfirmResetLink(false)
+                  if (res.success) {
+                    setMsg({ type: 'success', text: 'Share link successfully reset and updated!' })
+                    router.refresh()
+                  } else {
+                    setMsg({ type: 'error', text: res.error || 'Failed to reset share link.' })
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1 shadow-xs cursor-pointer"
+              >
+                {isResettingLink ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+                <span>Confirm Reset</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmResetLink(false)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text-ink)] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         {msg && (
+
           <div
             className={`text-xs px-3 py-2 rounded-lg font-medium ${
               msg.type === 'success'

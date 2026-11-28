@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import AppTopBar from '@/components/AppTopBar'
+import ShareButton from '@/components/ShareButton'
 import { setSessionChallenge, requestChallengeEnrollment, type HubChallengeItem, type HubDataResponse } from '@/lib/actions/challenges'
 import { startMemberCourse } from '@/lib/actions/courses'
 import type { Profile, HubCourseItem } from '@/lib/types'
@@ -67,7 +68,9 @@ interface UnifiedItem {
   countdownText?: string
   enrollmentMode: 'open' | 'approval'
   canAccess: boolean
+  shareCode?: string | null
 }
+
 
 function calculateCountdown(startDateStr: string, timezone = 'Africa/Lagos') {
   try {
@@ -198,6 +201,7 @@ export default function ChallengesView({
         countdownText: d.status === 'upcoming' ? calculateCountdown(d.start_date, d.timezone) : undefined,
         enrollmentMode: d.enrollment_mode,
         canAccess: d.can_access,
+        shareCode: d.share_code,
       })
     }
 
@@ -252,8 +256,10 @@ export default function ChallengesView({
         daysUntilExpiry: c.days_until_expiry,
         enrollmentMode: c.enrollment_mode,
         canAccess: c.can_access,
+        shareCode: c.share_code,
       })
     }
+
 
     return list
   }, [hubData, courses, now, fourteenDaysMs, enrollmentStatusMap])
@@ -509,25 +515,36 @@ export default function ChallengesView({
                       )}
                     </div>
 
-                    {/* Secondary Status info */}
-                    {item.countdownText && (
-                      <span className="text-[11px] font-semibold text-[var(--flame-accent)] flex items-center gap-1">
-                        <Clock size={11} />
-                        <span>{item.countdownText}</span>
-                      </span>
-                    )}
-
-                    {isExpiringSoon && (
-                      <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-md flex items-center gap-1">
-                        <Clock size={10} />
-                        <span>
-                          {item.daysUntilExpiry === 0
-                            ? 'Ends today'
-                            : `Ends in ${item.daysUntilExpiry}d`}
+                    {/* Secondary Status info & Share */}
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      {item.countdownText && (
+                        <span className="text-[11px] font-semibold text-[var(--flame-accent)] flex items-center gap-1">
+                          <Clock size={11} />
+                          <span>{item.countdownText}</span>
                         </span>
-                      </span>
-                    )}
+                      )}
+
+                      {isExpiringSoon && (
+                        <span className="text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 px-1.5 py-0.5 rounded-md flex items-center gap-1">
+                          <Clock size={10} />
+                          <span>
+                            {item.daysUntilExpiry === 0
+                              ? 'Ends today'
+                              : `Ends in ${item.daysUntilExpiry}d`}
+                          </span>
+                        </span>
+                      )}
+
+                      {item.shareCode && (
+                        <ShareButton
+                          shareCode={item.shareCode}
+                          name={item.title}
+                          variant="icon"
+                        />
+                      )}
+                    </div>
                   </div>
+
 
                   {/* Title & Description */}
                   <h3 className="text-base font-bold text-[var(--text-ink)] font-serif leading-snug">

@@ -1,7 +1,8 @@
 export const metadata = {
-  title: 'Community Wall | BBCC Fellowship Challenge',
-  description: 'Fellowship prayer wall and daily encouragement for BBCCILEIFE.',
+  title: 'BBCC CHAT | BBCC',
+  description: 'BBCC CHAT and daily spiritual encouragement for BBCC.',
 }
+
 
 export default function CommunityLayout({
   children,

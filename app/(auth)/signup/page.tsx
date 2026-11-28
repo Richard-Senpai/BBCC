@@ -1,7 +1,7 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useState, useEffect, Suspense } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import {
   User,
   Mail,
@@ -13,22 +13,65 @@ import {
   HelpCircle,
   PhoneCall,
   Flame,
+  Sparkles,
 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import BBCCLogo from '@/components/BBCCLogo'
 import ThemeToggle from '@/components/ThemeToggle'
-import { FELLOWSHIP_UNITS } from '@/lib/types'
+import { sanitizeNextUrl, getDestinationCookie, setDestinationCookie } from '@/lib/share-utils'
+import { getSharePreview } from '@/lib/actions/challenges'
+import { FELLOWSHIP_UNITS, type SharePreview } from '@/lib/types'
 
 export default function SignupPage() {
-  const router = useRouter()
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen flex items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-ink)]">
+          <BBCCLogo size="md" className="animate-pulse" />
+        </main>
+      }
+    >
+      <SignupContent />
+    </Suspense>
+  )
+}
 
-  const [tab, setTab] = useState<'register' | 'login'>('register')
+function SignupContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+
+  const initialTab = searchParams.get('tab') === 'login' ? 'login' : 'register'
+  const [tab, setTab] = useState<'register' | 'login'>(initialTab)
+
+  // Destination & Invite handling
+  const rawNext = searchParams.get('next')
+  const [nextDest, setNextDest] = useState<string | null>(null)
+  const [invitePreview, setInvitePreview] = useState<SharePreview | null>(null)
+
+  useEffect(() => {
+    const valid = sanitizeNextUrl(rawNext) || getDestinationCookie()
+    if (valid) {
+      setNextDest(valid)
+      setDestinationCookie(valid)
+
+      // If next is a join link, fetch preview for invite banner
+      const match = valid.match(/^\/join\/([a-zA-Z0-9_-]+)/)
+      if (match) {
+        getSharePreview(match[1]).then((res) => {
+          if (res && res.status !== 'unavailable') {
+            setInvitePreview(res)
+          }
+        })
+      }
+    }
+  }, [rawNext])
 
   // Dynamic branding state
   const [challengeBranding, setChallengeBranding] = useState({
     duration_days: 40,
     challenge_name: 'Overcomer',
   })
+
 
   useEffect(() => {
     const supabase = createClient()
@@ -96,12 +139,13 @@ export default function SignupPage() {
     setLoading(true)
     const supabase = createClient()
 
+    const callbackNext = nextDest ? `?next=${encodeURIComponent(nextDest)}` : ''
     const { error: signUpError } = await supabase.auth.signUp({
       email,
       password,
       options: {
         data: { full_name: fullName.trim(), phone, fellowship_unit: fellowship },
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
+        emailRedirectTo: `${window.location.origin}/auth/callback${callbackNext}`,
       },
     })
 
@@ -129,11 +173,11 @@ export default function SignupPage() {
         .single()) as { data: { role: string; status?: string } | null; error: unknown }
 
       if (profile?.role === 'admin') {
-        router.push('/admin')
+        router.push(nextDest || '/admin')
       } else if (profile?.status === 'pending' || profile?.status === 'rejected') {
         router.push('/pending')
       } else {
-        router.push('/home')
+        router.push(nextDest || '/home')
       }
       router.refresh()
     } else {
@@ -172,16 +216,17 @@ export default function SignupPage() {
         .single()) as { data: { role: string; status?: string } | null; error: unknown }
 
       if (profile?.role === 'admin') {
-        router.push('/admin')
+        router.push(nextDest || '/admin')
       } else if (profile?.status === 'pending' || profile?.status === 'rejected') {
         router.push('/pending')
       } else {
-        router.push('/home')
+        router.push(nextDest || '/home')
       }
       router.refresh()
     }
     setLoading(false)
   }
+
 
   // ── Email sent confirmation ────────────────────────────────
   if (emailSent) {
@@ -254,7 +299,26 @@ export default function SignupPage() {
         </div>
 
         <div className="px-5 pb-5">
+          {/* Invite Banner */}
+          {invitePreview && invitePreview.status !== 'unavailable' && (
+            <div className="mb-4 p-3 rounded-xl bg-[var(--flame-subtle)] border border-[var(--flame-accent)]/25 text-center">
+              <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--flame-accent)] uppercase tracking-wider mb-0.5">
+                <Sparkles size={11} />
+                <span>Special Invitation</span>
+              </div>
+              <p className="text-xs font-semibold text-[var(--text-ink)] leading-snug">
+                You&apos;ve been invited to {invitePreview.name}
+              </p>
+              {invitePreview.description && (
+                <p className="text-[10px] text-[var(--text-muted)] line-clamp-1 mt-0.5">
+                  {invitePreview.description}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* ── REGISTER FORM ─────────────────────────────── */}
+
           {tab === 'register' && (
             <form onSubmit={handleRegister} className="space-y-3">
               <Field label="Full Name" icon={<User size={13} strokeWidth={1.75} />}>

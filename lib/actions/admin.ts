@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { randomUUID } from 'crypto'
+import { generateShareCode } from '@/lib/share-utils'
 import { createClient } from '@/lib/supabase/server'
 import { SELECTED_CHALLENGE_COOKIE } from '@/lib/challenge-session'
 import type {
@@ -268,6 +269,7 @@ export async function createChallenge(params: {
           enrollment_mode: enrollmentMode,
           start_date: null,
           duration_days: null,
+          share_code: generateShareCode(),
         })
         .select('id')
         .single()
@@ -327,6 +329,7 @@ export async function createChallenge(params: {
         start_date: startDate,
         timezone,
         enrollment_mode: enrollmentMode,
+        share_code: generateShareCode(),
       })
       .select('id')
       .single()
@@ -714,6 +717,69 @@ function ecEndDate(start: string, duration: number): string {
   return new Date(new Date(start + 'T00:00:00Z').getTime() + (duration - 1) * 86400000)
     .toISOString()
     .split('T')[0]
+}
+
+/**
+ * Reset share code for a challenge or course (admin only).
+ * Generates a new unique code and invalidates the previous link.
+ */
+export async function resetChallengeShareCode(
+  challengeId: string
+): Promise<{ success: boolean; newShareCode?: string; share_code?: string; error?: string }> {
+
+  try {
+    const { supabase } = await assertAdmin()
+
+    // 1. Check if challenge exists
+    const { data: existing, error: fetchErr } = await supabase
+      .from('challenges')
+      .select('id, name')
+      .eq('id', challengeId)
+      .single()
+
+    if (fetchErr || !existing) {
+      return { success: false, error: 'Challenge not found' }
+    }
+
+    // 2. Generate new unique 8-character code
+    let newCode = generateShareCode()
+
+    try {
+      const { data: rpcCode, error: rpcErr } = await (supabase.rpc as any)('reset_challenge_share_code', {
+        target_challenge_id: challengeId,
+      })
+      if (!rpcErr && rpcCode && typeof rpcCode === 'string') {
+        newCode = rpcCode
+      } else {
+        const { error: updErr } = await supabase
+          .from('challenges')
+          .update({ share_code: newCode })
+          .eq('id', challengeId)
+        if (updErr) throw updErr
+      }
+    } catch {
+      const { error: updErr } = await supabase
+        .from('challenges')
+        .update({ share_code: newCode })
+        .eq('id', challengeId)
+      if (updErr) {
+        return { success: false, error: updErr.message }
+      }
+    }
+
+    revalidatePath('/admin')
+    revalidatePath('/challenges')
+    revalidatePath('/home')
+
+    return { success: true, share_code: newCode, newShareCode: newCode }
+  } catch (err) {
+    console.error('[resetChallengeShareCode] Error:', err)
+
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Failed to reset share link',
+    }
+  }
 }
 
 // ─────────────────────────────────────────────────────────────

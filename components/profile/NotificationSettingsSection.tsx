@@ -388,21 +388,22 @@ export default function NotificationSettingsSection({
               </button>
             </div>
 
-            {/* Category 3: Chat messages (default OFF) */}
+            {/* Category 3: BBCC CHAT messages (default OFF) */}
             <div className="py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
                   <p className="text-xs font-semibold text-[var(--text-ink)]">
-                    Chat messages
+                    BBCC CHAT
                   </p>
                   <span className="text-[9px] font-medium text-[var(--text-muted)] bg-[var(--bg-subtle)] px-1.5 py-0.2 rounded border border-[var(--border-hairline)]">
                     Coming soon
                   </span>
                 </div>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Community prayer wall messages and fellowship replies.
+                  BBCC CHAT messages and replies.
                 </p>
               </div>
+
 
               <button
                 type="button"

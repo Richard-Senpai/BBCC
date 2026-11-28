@@ -14,6 +14,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import BBCCLogo from '@/components/BBCCLogo'
 import ThemeToggle from '@/components/ThemeToggle'
+import { getDestinationCookie, clearDestinationCookie } from '@/lib/share-utils'
 import type { Profile, UserStatus } from '@/lib/types'
 
 export default function PendingApprovalPage() {
@@ -59,8 +60,10 @@ export default function PendingApprovalPage() {
 
       if (currentStatus === 'approved') {
         setJustApproved(true)
+        const dest = getDestinationCookie()
+        if (dest) clearDestinationCookie()
         setTimeout(() => {
-          router.push(prof.role === 'admin' ? '/admin' : '/dashboard')
+          router.push(dest || (prof.role === 'admin' ? '/admin' : '/home'))
           router.refresh()
         }, 1200)
       }
@@ -94,8 +97,10 @@ export default function PendingApprovalPage() {
               const updatedStatus = (payload.new as { status?: UserStatus }).status
               if (updatedStatus === 'approved') {
                 setJustApproved(true)
+                const dest = getDestinationCookie()
+                if (dest) clearDestinationCookie()
                 setTimeout(() => {
-                  router.push('/dashboard')
+                  router.push(dest || '/home')
                   router.refresh()
                 }, 1000)
               } else if (updatedStatus) {
@@ -106,6 +111,7 @@ export default function PendingApprovalPage() {
           .subscribe()
       }
     })
+
 
     // 2. Fallback gentle polling every 8 seconds in case Realtime is reconnecting
     const interval = setInterval(() => {

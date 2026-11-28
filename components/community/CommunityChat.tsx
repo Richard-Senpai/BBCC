@@ -352,9 +352,10 @@ export default function CommunityChat({
   }
 
   const handleDelete = async (messageId: string) => {
-    if (!window.confirm('Delete this message from the fellowship wall?')) {
+    if (!window.confirm('Delete this message from BBCC CHAT?')) {
       return
     }
+
 
     setDeletingId(messageId)
     // Optimistic delete
@@ -408,7 +409,7 @@ export default function CommunityChat({
             <BBCCLogo size="sm" />
             <div className="leading-tight">
               <h1 className="text-sm font-semibold tracking-tight text-[var(--text-ink)] flex items-center gap-1.5">
-                Fellowship Wall
+                BBCC CHAT
                 <span className="w-1.5 h-1.5 rounded-full bg-[var(--olive-accent)] inline-block" />
               </h1>
               <p className="text-[11px] text-[var(--text-muted)]">
@@ -462,7 +463,7 @@ export default function CommunityChat({
               <MessageSquare size={18} strokeWidth={1.75} />
             </div>
             <h2 className="text-sm font-semibold text-[var(--text-ink)]">
-              Welcome to the Fellowship Wall
+              Welcome to BBCC CHAT
             </h2>
             <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed max-w-xs mx-auto">
               Share a prayer request, testimony, or note of spiritual encouragement as we journey through the {durationDays} days together.
