@@ -60,8 +60,9 @@ export default function PendingApprovalPage() {
 
       if (currentStatus === 'approved') {
         setJustApproved(true)
-        const dest = getDestinationCookie()
-        if (dest) clearDestinationCookie()
+        const destPayload = getDestinationCookie()
+        const dest = destPayload?.dest
+        if (destPayload) clearDestinationCookie()
         setTimeout(() => {
           router.push(dest || (prof.role === 'admin' ? '/admin' : '/home'))
           router.refresh()
@@ -97,8 +98,9 @@ export default function PendingApprovalPage() {
               const updatedStatus = (payload.new as { status?: UserStatus }).status
               if (updatedStatus === 'approved') {
                 setJustApproved(true)
-                const dest = getDestinationCookie()
-                if (dest) clearDestinationCookie()
+                const destPayload = getDestinationCookie()
+                const dest = destPayload?.dest
+                if (destPayload) clearDestinationCookie()
                 setTimeout(() => {
                   router.push(dest || '/home')
                   router.refresh()
@@ -125,6 +127,7 @@ export default function PendingApprovalPage() {
   }, [checkStatus, supabase, router])
 
   async function handleLogout() {
+    clearDestinationCookie()
     await supabase.auth.signOut()
     router.push('/login')
     router.refresh()

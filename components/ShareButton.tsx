@@ -108,8 +108,7 @@ export default function ShareButton({
           onClick={handleShare}
           title="Share challenge or course link"
           aria-label={`Share ${displayName}`}
-
-          className={`p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] transition shadow-2xs cursor-pointer ${className}`}
+          className={`min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-xl text-[var(--text-muted)] hover:text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] transition shadow-2xs cursor-pointer ${className}`}
         >
           {copied ? (
             <Check size={14} className="text-emerald-600 dark:text-emerald-400" />
@@ -121,7 +120,7 @@ export default function ShareButton({
         <button
           type="button"
           onClick={handleShare}
-          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] text-[var(--text-ink)] border border-[var(--border-hairline)] transition shadow-2xs cursor-pointer ${className}`}
+          className={`min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-semibold bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] text-[var(--text-ink)] border border-[var(--border-hairline)] transition shadow-2xs cursor-pointer ${className}`}
         >
           {copied ? (
             <Check size={12} className="text-emerald-600 dark:text-emerald-400" />
@@ -134,7 +133,7 @@ export default function ShareButton({
         <button
           type="button"
           onClick={handleShare}
-          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] text-[var(--text-ink)] border border-[var(--border-hairline)] transition shadow-2xs cursor-pointer ${className}`}
+          className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] text-[var(--text-ink)] border border-[var(--border-hairline)] transition shadow-2xs cursor-pointer ${className}`}
         >
           {copied ? (
             <Check size={13} className="text-emerald-600 dark:text-emerald-400" />

@@ -40,21 +40,21 @@ export async function GET(request: Request) {
         let destination = targetNext || '/home'
         if (profile?.role === 'admin') {
           destination = targetNext || '/admin'
+          cookieStore.delete(NEXT_DESTINATION_COOKIE)
         } else if (profile?.status === 'pending' || profile?.status === 'rejected') {
-          // Remember destination in cookie so it's restored after pastoral approval
+          // Remember destination in cookie so it's restored after pastoral approval (1 hour max)
           if (targetNext) {
             cookieStore.set(NEXT_DESTINATION_COOKIE, targetNext, {
               path: '/',
-              maxAge: 60 * 60 * 24 * 7, // 7 days
+              maxAge: 3600, // 1 hour
               sameSite: 'lax',
             })
           }
           destination = '/pending'
         } else {
           // Approved member
-          if (targetNext) {
-            cookieStore.delete(NEXT_DESTINATION_COOKIE)
-          } else if (destination === '/dashboard' || destination === '/hub') {
+          cookieStore.delete(NEXT_DESTINATION_COOKIE)
+          if (!targetNext && (destination === '/dashboard' || destination === '/hub')) {
             destination = '/home'
           }
         }

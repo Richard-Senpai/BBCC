@@ -283,15 +283,15 @@ export default function PendingApprovalsSection({
                     <td className="py-3.5 pl-4 text-right">
                       {isConfirmingReject ? (
                         /* Inline Confirmation for Reject */
-                        <div className="inline-flex items-center gap-1.5 bg-red-500/10 border border-red-500/25 p-1 rounded-lg">
-                          <span className="text-[10px] font-medium text-red-600 dark:text-red-400 px-1">
+                        <div className="inline-flex items-center gap-1.5 bg-red-500/10 border border-red-500/25 p-1 rounded-xl flex-wrap">
+                          <span className="text-[11px] font-medium text-red-600 dark:text-red-400 px-1">
                             Confirm reject?
                           </span>
                           <button
                             type="button"
                             disabled={isLoading}
                             onClick={() => handleConfirmReject(member)}
-                            className="px-2 py-1 text-[10px] font-semibold bg-red-600 hover:bg-red-700 text-white rounded-md transition cursor-pointer disabled:opacity-50"
+                            className="min-h-[44px] px-3 py-2 text-xs font-semibold bg-red-600 hover:bg-red-700 text-white rounded-xl transition cursor-pointer disabled:opacity-50"
                           >
                             {isLoading ? 'Rejecting…' : 'Yes, Reject'}
                           </button>
@@ -299,23 +299,23 @@ export default function PendingApprovalsSection({
                             type="button"
                             disabled={isLoading}
                             onClick={() => setConfirmingRejectId(null)}
-                            className="px-2 py-1 text-[10px] font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] rounded-md border border-[var(--border-hairline)] transition cursor-pointer"
+                            className="min-h-[44px] px-3 py-2 text-xs font-medium bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-muted)] rounded-xl border border-[var(--border-hairline)] transition cursor-pointer"
                           >
                             Cancel
                           </button>
                         </div>
                       ) : (
                         /* Normal Buttons: One-tap Approve & Reject */
-                        <div className="inline-flex items-center gap-1.5">
+                        <div className="inline-flex items-center gap-1.5 flex-wrap">
                           {/* Approve Button (One-tap) */}
                           <button
                             type="button"
                             disabled={isLoading}
                             onClick={() => handleApprove(member)}
-                            className="px-3 py-1 text-[11px] font-semibold text-white bg-[var(--covenant-accent)] hover:opacity-95 rounded-lg border border-[var(--covenant-accent)] transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
+                            className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-white bg-[var(--covenant-accent)] hover:opacity-95 rounded-xl border border-[var(--covenant-accent)] transition flex items-center gap-1.5 cursor-pointer shadow-2xs disabled:opacity-50"
                             title="Instantly approve member into church hub"
                           >
-                            <Check size={12} strokeWidth={2.2} />
+                            <Check size={14} strokeWidth={2.2} />
                             <span>{isLoading ? 'Approving…' : 'Approve'}</span>
                           </button>
 
@@ -325,14 +325,14 @@ export default function PendingApprovalsSection({
                               type="button"
                               disabled={isLoading}
                               onClick={() => setConfirmingRejectId(member.id)}
-                              className="px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-red-600 bg-[var(--bg-subtle)] hover:bg-red-500/10 hover:border-red-500/25 rounded-lg border border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              className="min-h-[44px] px-3 py-2 text-xs font-medium text-[var(--text-muted)] hover:text-red-600 bg-[var(--bg-subtle)] hover:bg-red-500/10 hover:border-red-500/25 rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
                               title="Reject registration"
                             >
-                              <UserX size={12} strokeWidth={1.75} />
+                              <UserX size={14} strokeWidth={1.75} />
                               <span>Reject</span>
                             </button>
                           ) : (
-                            <span className="text-[10px] font-medium text-[var(--text-muted)] italic px-2">
+                            <span className="text-xs font-medium text-[var(--text-muted)] italic px-2">
                               Rejected
                             </span>
                           )}

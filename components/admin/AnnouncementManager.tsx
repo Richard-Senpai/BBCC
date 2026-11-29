@@ -226,12 +226,12 @@ export default function AnnouncementManager({
                       onClick={() => handleDelete(item.id)}
                       disabled={deletingId === item.id}
                       title="Retract / Delete Announcement"
-                      className="text-red-500 hover:text-red-600 p-1.5 rounded-lg hover:bg-red-500/10 transition cursor-pointer disabled:opacity-50 shrink-0"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center text-red-500 hover:text-red-600 p-2 rounded-xl hover:bg-red-500/10 transition cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       {deletingId === item.id ? (
-                        <Loader2 size={13} className="animate-spin" />
+                        <Loader2 size={15} className="animate-spin" />
                       ) : (
-                        <Trash2 size={13} strokeWidth={1.75} />
+                        <Trash2 size={15} strokeWidth={1.75} />
                       )}
                     </button>
                   </div>

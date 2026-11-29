@@ -37,6 +37,7 @@ import {
   ListOrdered,
   TrendingUp,
   RotateCcw,
+  MoreHorizontal,
 } from 'lucide-react'
 import UserAvatar from '@/components/UserAvatar'
 import ShareButton from '@/components/ShareButton'
@@ -125,6 +126,7 @@ export default function ChallengesManager({
   const [courseOutlineChallenge, setCourseOutlineChallenge] = useState<ChallengeWithStats | null>(null)
   const [progressCourse, setProgressCourse] = useState<ChallengeWithStats | null>(null)
   const [resettingLinkChallenge, setResettingLinkChallenge] = useState<ChallengeWithStats | null>(null)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
 
 
   // Quick actions
@@ -340,7 +342,7 @@ export default function ChallengesManager({
             return (
               <div
                 key={c.id}
-                className={`p-4 rounded-xl border transition-all flex flex-col justify-between ${
+                className={`p-4 rounded-xl border transition-all flex flex-col justify-between min-w-0 ${
                   isCourse
                     ? 'border-purple-500/20 bg-purple-500/5 hover:bg-purple-500/10'
                     : isSelected
@@ -348,10 +350,10 @@ export default function ChallengesManager({
                     : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)]/40 hover:bg-[var(--bg-subtle)]/60'
                 }`}
               >
-                <div>
-                  {/* Top Badges */}
-                  <div className="flex items-center justify-between gap-1.5 mb-2.5 flex-wrap">
-                    <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="min-w-0">
+                  {/* Top Badges: wrap cleanly */}
+                  <div className="flex items-center justify-between gap-1.5 mb-2.5 flex-wrap min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                       {isCourse ? (
                         <>
                           {courseBadge}
@@ -376,7 +378,7 @@ export default function ChallengesManager({
                         handleSelect(c.id)
                       }
                     }}
-                    className={`text-sm font-semibold text-[var(--text-ink)] leading-snug cursor-pointer transition ${
+                    className={`text-sm font-semibold text-[var(--text-ink)] leading-snug cursor-pointer transition break-words min-w-0 ${
                       isCourse ? 'hover:text-purple-600' : 'hover:text-[var(--flame-accent)]'
                     }`}
                   >
@@ -384,187 +386,242 @@ export default function ChallengesManager({
                   </h4>
 
                   {isCourse ? (
-                    <div className="text-xs text-[var(--text-muted)] mt-1.5 mb-3 flex items-center gap-2 flex-wrap">
-                      <span className="inline-flex items-center gap-1 font-medium text-[var(--text-ink)]">
+                    <div className="text-xs text-[var(--text-muted)] mt-1.5 mb-3 flex items-center gap-2 flex-wrap min-w-0">
+                      <span className="inline-flex items-center gap-1 font-medium text-[var(--text-ink)] shrink-0">
                         <BookOpen size={12} strokeWidth={1.75} className="text-purple-600" />
                         <span>{c.lesson_count ?? 0} Lesson{(c.lesson_count ?? 0) === 1 ? '' : 's'}</span>
                       </span>
                       <span>•</span>
-                      <span className="inline-flex items-center gap-1">
-                        <Users size={12} strokeWidth={1.75} className="text-[var(--text-muted)]" />
+                      <span className="inline-flex items-center gap-1 text-[var(--text-muted)] shrink-0">
+                        <Users size={12} strokeWidth={1.75} />
                         <span>{c.members_started ?? 0} started · {c.members_completed ?? 0} completed</span>
                       </span>
                     </div>
                   ) : (
-                    <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 mt-1.5 mb-3">
+                    <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5 mt-1.5 mb-3 min-w-0 break-words">
                       <Calendar size={12} strokeWidth={1.75} className="shrink-0 text-[var(--text-muted)]" />
-                      <span>
+                      <span className="truncate">
                         {formatDateRange(c.start_date, c.duration_days)} ({c.duration_days} Days)
                       </span>
                     </p>
                   )}
                 </div>
 
-                <div className="space-y-3 pt-3 border-t border-[var(--border-hairline)]">
-                  <div className="flex items-center justify-between text-xs gap-2">
+                <div className="space-y-2.5 pt-3 border-t border-[var(--border-hairline)] min-w-0">
+                  {/* Summary / Stats Line */}
+                  <div className="flex items-center justify-between text-xs text-[var(--text-muted)] gap-2 min-w-0">
                     {isCourse ? (
-                      <div className="flex items-center gap-2">
-                        {/* Publish / Unpublish quick toggle */}
-                        <button
-                          type="button"
-                          disabled={togglingPublishId === c.id}
-                          onClick={async (e) => {
-                            e.stopPropagation()
-                            setTogglingPublishId(c.id)
-                            setPublishError(null)
-                            const res = await toggleCoursePublished(c.id)
-                            if (!res.success) {
-                              setPublishError(res.error || 'Failed to toggle course published status.')
-                            } else {
-                              router.refresh()
-                            }
-                            setTogglingPublishId(null)
-                          }}
-                          className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition flex items-center gap-1 cursor-pointer disabled:opacity-50 ${
-                            c.is_published
-                              ? 'bg-zinc-500/15 hover:bg-zinc-500/25 text-zinc-700 dark:text-zinc-300 border border-zinc-500/25'
-                              : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs'
-                          }`}
-                        >
-                          {togglingPublishId === c.id ? (
-                            <Loader2 size={11} className="animate-spin" />
-                          ) : c.is_published ? (
-                            <Eye size={11} />
-                          ) : (
-                            <Globe size={11} />
-                          )}
-                          <span>{c.is_published ? 'Unpublish' : 'Publish'}</span>
-                        </button>
-                      </div>
+                      <>
+                        <span className="font-medium text-[var(--text-ink)] text-[11px] truncate">
+                          {c.is_published ? 'Published Course' : 'Draft Mode'}
+                        </span>
+                        <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                          {c.lesson_count ?? 0} lessons
+                        </span>
+                      </>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] font-medium text-[11px]">
-                        <Users size={12} strokeWidth={1.75} className="text-[var(--flame-accent)]" />
-                        <span>{c.participant_count} member{c.participant_count === 1 ? '' : 's'} participated</span>
-                      </span>
+                      <>
+                        <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)] font-medium text-[11px] truncate">
+                          <Users size={12} strokeWidth={1.75} className="text-[var(--flame-accent)] shrink-0" />
+                          <span>{c.participant_count} member{c.participant_count === 1 ? '' : 's'} participated</span>
+                        </span>
+                        <span className="text-[11px] font-mono text-[var(--text-muted)] shrink-0">
+                          Day {c.current_day}
+                        </span>
+                      </>
                     )}
+                  </div>
 
+                  {/* Actions: at most 2 primary inline actions + '⋯' overflow menu */}
+                  <div className="flex items-center gap-2 min-w-0 pt-1">
+                    {/* Primary Action 1 */}
                     {isCourse ? (
                       <button
                         type="button"
                         onClick={() => setCourseOutlineChallenge(c)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-purple-700 dark:text-purple-300 hover:text-purple-800 bg-purple-500/10 hover:bg-purple-500/20 px-2.5 py-1 rounded-lg border border-purple-500/20 transition cursor-pointer"
+                        className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 rounded-xl border border-purple-500/25 transition cursor-pointer"
                       >
-                        <ListOrdered size={12} strokeWidth={2} />
-                        <span>Course Outline</span>
-                        <ChevronRight size={12} strokeWidth={2} />
+                        <ListOrdered size={14} strokeWidth={2} />
+                        <span className="truncate">Course Outline</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => handleSelect(c.id)}
-                        className={`inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer ${
-                          isSelected ? 'text-[var(--flame-accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+                        className={`flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-[var(--flame-accent)] text-white border-[var(--flame-accent)] shadow-xs'
+                            : 'bg-[var(--bg-subtle)] text-[var(--text-ink)] hover:bg-[var(--border-hairline)] border-[var(--border-hairline)]'
                         }`}
                       >
-                        <span>{isSelected ? 'Curriculum Selected' : 'Curriculum'}</span>
-                        <ChevronRight size={12} strokeWidth={2} />
+                        <span className="truncate">{isSelected ? 'Curriculum Selected' : 'Curriculum'}</span>
+                        <ChevronRight size={13} strokeWidth={2} className="shrink-0" />
                       </button>
                     )}
-                  </div>
 
-                  {/* Card Admin Actions */}
-                  <div className="flex items-center justify-between pt-2 border-t border-[var(--border-hairline)] text-xs">
-                    <div className="flex items-center gap-1">
-                      {c.enrollment_mode === 'approval' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setRequestsChallenge(c)
-                          }}
-                          className="px-2 py-1 text-[11px] font-medium text-indigo-700 dark:text-indigo-400 bg-indigo-500/10 hover:bg-indigo-500/20 rounded-md border border-indigo-500/20 transition flex items-center gap-1 cursor-pointer"
-                        >
-                          <UserCheck size={12} />
-                          <span>Requests {(c.pending_requests_count ?? 0) > 0 ? `(${c.pending_requests_count})` : ''}</span>
-                        </button>
-                      )}
-
-                      {isCourse && (
-                        <>
-                          <Link
-                            href={`/courses/${c.id}?preview=true`}
-                            target="_blank"
-                            onClick={(e) => e.stopPropagation()}
-                            className="px-2 py-1 text-[11px] font-medium text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 rounded-md border border-purple-500/20 transition flex items-center gap-1 cursor-pointer"
-                            title="Preview course as member (no progress recorded)"
-                          >
-                            <Eye size={12} />
-                            <span>Preview</span>
-                          </Link>
-
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setProgressCourse(c)
-                            }}
-                            className="px-2 py-1 text-[11px] font-medium text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 rounded-md border border-purple-500/20 transition flex items-center gap-1 cursor-pointer"
-                            title="View member progress, lesson drop-off, and CSV export"
-                          >
-                            <TrendingUp size={12} />
-                            <span>Progress</span>
-                          </button>
-                        </>
-                      )}
-
+                    {/* Primary Action 2: Share Button */}
+                    <div className="shrink-0">
                       <ShareButton
                         shareCode={c.share_code}
                         name={c.name}
                         isAdmin={true}
                         isPublished={isCourse ? c.is_published : true}
                         variant="secondary"
+                        className="min-h-[44px] px-3.5"
                       />
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setResettingLinkChallenge(c)
-                        }}
-                        className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-amber-600 dark:hover:text-amber-400 hover:bg-amber-500/10 rounded-md border border-transparent hover:border-amber-500/20 transition flex items-center gap-1 cursor-pointer"
-                        title="Reset share link"
-                      >
-                        <RotateCcw size={11} />
-                        <span>Reset link</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setEditingChallenge(c)
-                        }}
-                        className="px-2 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] rounded-md border border-transparent hover:border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer"
-                        title="Edit challenge settings"
-                      >
-                        <Edit3 size={12} />
-                        <span>Edit</span>
-                      </button>
                     </div>
 
+                    {/* Overflow Menu: "⋯" button with dropdown */}
+                    <div className="relative shrink-0">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setOpenMenuId(openMenuId === c.id ? null : c.id)
+                        }}
+                        aria-expanded={openMenuId === c.id}
+                        aria-label="More actions"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--text-ink)] transition cursor-pointer"
+                      >
+                        <MoreHorizontal size={18} strokeWidth={2} />
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setDeletingChallenge(c)
-                      }}
-                      className="px-2 py-1 text-[11px] font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-md transition flex items-center gap-1 cursor-pointer"
-                      title="Permanently delete challenge"
-                    >
-                      <Trash2 size={12} />
-                      <span>Delete</span>
-                    </button>
+                      {openMenuId === c.id && (
+                        <>
+                          {/* Invisible backdrop to dismiss menu on tap outside */}
+                          <div
+                            className="fixed inset-0 z-40"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setOpenMenuId(null)
+                            }}
+                          />
+
+                          {/* Menu popover */}
+                          <div
+                            className="absolute right-0 bottom-full mb-2 z-50 w-56 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] shadow-xl p-1.5 animate-in fade-in zoom-in-95 duration-150"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {/* Edit Settings */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                setEditingChallenge(c)
+                              }}
+                              className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] rounded-xl transition cursor-pointer text-left"
+                            >
+                              <Edit3 size={15} strokeWidth={1.75} className="text-[var(--text-muted)] shrink-0" />
+                              <span>Edit Settings</span>
+                            </button>
+
+                            {/* Reset Share Link */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                setResettingLinkChallenge(c)
+                              }}
+                              className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] rounded-xl transition cursor-pointer text-left"
+                            >
+                              <RotateCcw size={15} strokeWidth={1.75} className="text-amber-600 dark:text-amber-400 shrink-0" />
+                              <span>Reset Share Link</span>
+                            </button>
+
+                            {/* Pending Join Requests (if approval mode) */}
+                            {c.enrollment_mode === 'approval' && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenMenuId(null)
+                                  setRequestsChallenge(c)
+                                }}
+                                className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 text-xs font-medium text-indigo-700 dark:text-indigo-400 hover:bg-indigo-500/10 rounded-xl transition cursor-pointer text-left"
+                              >
+                                <div className="flex items-center gap-2.5">
+                                  <UserCheck size={15} strokeWidth={1.75} className="shrink-0" />
+                                  <span>Join Requests</span>
+                                </div>
+                                {(c.pending_requests_count ?? 0) > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white shrink-0">
+                                    {c.pending_requests_count}
+                                  </span>
+                                )}
+                              </button>
+                            )}
+
+                            {/* Course-specific actions */}
+                            {isCourse && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={togglingPublishId === c.id}
+                                  onClick={async () => {
+                                    setOpenMenuId(null)
+                                    setTogglingPublishId(c.id)
+                                    setPublishError(null)
+                                    const res = await toggleCoursePublished(c.id)
+                                    if (!res.success) {
+                                      setPublishError(res.error || 'Failed to toggle course published status.')
+                                    } else {
+                                      router.refresh()
+                                    }
+                                    setTogglingPublishId(null)
+                                  }}
+                                  className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] rounded-xl transition cursor-pointer text-left disabled:opacity-50"
+                                >
+                                  {togglingPublishId === c.id ? (
+                                    <Loader2 size={15} className="animate-spin text-purple-600 shrink-0" />
+                                  ) : c.is_published ? (
+                                    <Eye size={15} strokeWidth={1.75} className="text-zinc-500 shrink-0" />
+                                  ) : (
+                                    <Globe size={15} strokeWidth={1.75} className="text-emerald-600 shrink-0" />
+                                  )}
+                                  <span>{c.is_published ? 'Unpublish Course (Draft)' : 'Publish Course (Live)'}</span>
+                                </button>
+
+                                <Link
+                                  href={`/courses/${c.id}?preview=true`}
+                                  target="_blank"
+                                  onClick={() => setOpenMenuId(null)}
+                                  className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-purple-700 dark:text-purple-300 hover:bg-purple-500/10 rounded-xl transition text-left"
+                                >
+                                  <Eye size={15} strokeWidth={1.75} className="shrink-0" />
+                                  <span>Preview as Member</span>
+                                </Link>
+
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null)
+                                    setProgressCourse(c)
+                                  }}
+                                  className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-purple-700 dark:text-purple-300 hover:bg-purple-500/10 rounded-xl transition cursor-pointer text-left"
+                                >
+                                  <TrendingUp size={15} strokeWidth={1.75} className="shrink-0" />
+                                  <span>Member Progress &amp; Stats</span>
+                                </button>
+                              </>
+                            )}
+
+                            <div className="my-1 border-t border-[var(--border-hairline)]" />
+
+                            {/* Destructive Delete Action */}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOpenMenuId(null)
+                                setDeletingChallenge(c)
+                              }}
+                              className="w-full min-h-[44px] flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl transition cursor-pointer text-left"
+                            >
+                              <Trash2 size={15} strokeWidth={1.75} className="shrink-0" />
+                              <span>Delete {isCourse ? 'Course' : 'Challenge'}</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -2041,12 +2098,12 @@ function JoinRequestsModal({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0 flex-wrap">
                       <button
                         type="button"
                         disabled={isItemLoading}
                         onClick={() => handleDecide(item.id, 'rejected')}
-                        className="px-2.5 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-lg transition border border-transparent hover:border-red-500/20 cursor-pointer disabled:opacity-50"
+                        className="min-h-[44px] px-3.5 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl transition border border-transparent hover:border-red-500/20 cursor-pointer disabled:opacity-50 flex items-center justify-center"
                       >
                         Reject
                       </button>
@@ -2054,12 +2111,12 @@ function JoinRequestsModal({
                         type="button"
                         disabled={isItemLoading}
                         onClick={() => handleDecide(item.id, 'approved')}
-                        className="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg shadow-xs transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-500 rounded-xl shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
                         {isItemLoading ? (
-                          <Loader2 size={12} className="animate-spin" />
+                          <Loader2 size={13} className="animate-spin" />
                         ) : (
-                          <UserCheck size={13} strokeWidth={2} />
+                          <UserCheck size={14} strokeWidth={2} />
                         )}
                         <span>Approve</span>
                       </button>
@@ -2084,33 +2141,33 @@ function JoinRequestsModal({
               return (
                 <div
                   key={item.id}
-                  className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2.5 transition"
+                  className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2.5 transition min-w-0"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
                       <UserAvatar
                         avatarUrl={profile?.avatar_url}
                         name={profile?.full_name || 'Member'}
                         size="md"
                       />
-                      <div>
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="text-xs font-semibold text-[var(--text-ink)]">
+                          <span className="text-xs font-semibold text-[var(--text-ink)] truncate">
                             {profile?.full_name || 'Church Member'}
                           </span>
                           {profile?.display_tag && (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--flame-subtle)] text-[var(--flame-accent)] border border-[var(--flame-accent)]/20">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[var(--flame-subtle)] text-[var(--flame-accent)] border border-[var(--flame-accent)]/20 shrink-0">
                               {profile.display_tag}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">
                           {profile?.email || 'No email'} · Enrolled
                         </p>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
+                    <div className="flex items-center gap-2 self-end sm:self-center shrink-0 flex-wrap">
                       {isCourse && (
                         <button
                           type="button"
@@ -2126,9 +2183,9 @@ function JoinRequestsModal({
                               )
                             }
                           }}
-                          className="px-2.5 py-1.5 text-xs font-medium text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 rounded-lg transition border border-purple-500/20 flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] px-3 py-2 text-xs font-medium text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 rounded-xl transition border border-purple-500/20 flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Clock size={12} />
+                          <Clock size={13} />
                           <span>Extend Access</span>
                         </button>
                       )}
@@ -2137,13 +2194,13 @@ function JoinRequestsModal({
                         type="button"
                         disabled={isItemLoading}
                         onClick={() => handleRemove(item.id, profile?.full_name || 'this member')}
-                        className="px-2.5 py-1.5 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-lg transition border border-transparent hover:border-red-500/20 flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        className="min-h-[44px] px-3 py-2 text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl transition border border-transparent hover:border-red-500/20 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                         title="Remove from challenge"
                       >
                         {isItemLoading ? (
-                          <Loader2 size={12} className="animate-spin" />
+                          <Loader2 size={13} className="animate-spin" />
                         ) : (
-                          <UserX size={13} />
+                          <UserX size={14} />
                         )}
                         <span>Remove</span>
                       </button>
@@ -2844,66 +2901,66 @@ function CourseOutlineModal({
               return (
                 <div
                   key={lesson.id}
-                  className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] hover:border-[var(--border-subtle)] transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                  className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] hover:border-[var(--border-subtle)] transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 group min-w-0"
                 >
                   {/* Left: Position & Title */}
-                  <div className="flex items-start gap-3">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
                     <span className="w-7 h-7 rounded-lg bg-purple-500/15 text-purple-700 dark:text-purple-300 font-bold text-xs flex items-center justify-center border border-purple-500/25 shrink-0 mt-0.5">
                       #{index + 1}
                     </span>
-                    <div>
-                      <h4 className="text-xs font-bold text-[var(--text-ink)] leading-snug">
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-xs font-bold text-[var(--text-ink)] leading-snug break-words">
                         {lesson.title}
                       </h4>
                       {lesson.summary && (
-                        <p className="text-[11px] text-[var(--text-muted)] mt-0.5 line-clamp-2">
+                        <p className="text-[11px] text-[var(--text-muted)] mt-0.5 line-clamp-2 break-words">
                           {lesson.summary}
                         </p>
                       )}
-                      <div className="flex items-center gap-2 mt-1 text-[10px] text-[var(--text-muted)]">
-                        <span className="font-medium text-purple-600 dark:text-purple-400">
+                      <div className="flex items-center gap-2 mt-1 text-[10px] text-[var(--text-muted)] flex-wrap">
+                        <span className="font-medium text-purple-600 dark:text-purple-400 shrink-0">
                           {lesson.block_count ?? 0} content block{(lesson.block_count ?? 0) === 1 ? '' : 's'}
                         </span>
                         <span>•</span>
-                        <span>
+                        <span className="shrink-0">
                           {lesson.completed_count ?? 0} member{(lesson.completed_count ?? 0) === 1 ? '' : 's'} completed
                         </span>
                       </div>
                     </div>
                   </div>
 
-                  {/* Right: Actions */}
-                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                  {/* Right: Actions with 44px minimum touch targets */}
+                  <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0 flex-wrap">
                     {/* Reorder Up / Down */}
-                    <div className="flex items-center bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-lg p-0.5 shadow-2xs">
+                    <div className="flex items-center bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-xl p-0.5 shadow-2xs">
                       <button
                         type="button"
                         disabled={isFirst || isReordering}
                         onClick={() => handleReorder(index, 'up')}
-                        className="p-1 text-[var(--text-muted)] hover:text-[var(--text-ink)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                        className="min-h-[44px] min-w-[36px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-ink)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
                         title="Move Up"
                       >
-                        <ArrowUp size={13} />
+                        <ArrowUp size={14} />
                       </button>
                       <button
                         type="button"
                         disabled={isLast || isReordering}
                         onClick={() => handleReorder(index, 'down')}
-                        className="p-1 text-[var(--text-muted)] hover:text-[var(--text-ink)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
+                        className="min-h-[44px] min-w-[36px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-ink)] disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
                         title="Move Down"
                       >
-                        <ArrowDown size={13} />
+                        <ArrowDown size={14} />
                       </button>
                     </div>
 
-                    {/* Edit Content Button (Placeholder modal) */}
+                    {/* Edit Content Button */}
                     <button
                       type="button"
                       onClick={() => setContentLesson(lesson)}
-                      className="px-2.5 py-1 text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 rounded-md transition flex items-center gap-1 cursor-pointer"
+                      className="min-h-[44px] px-3 text-[11px] font-semibold text-purple-700 dark:text-purple-300 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/20 rounded-xl transition flex items-center gap-1.5 cursor-pointer"
                       title="Edit interactive content blocks"
                     >
-                      <Edit3 size={11} />
+                      <Edit3 size={13} />
                       <span>Edit Content</span>
                     </button>
 
@@ -2915,10 +2972,10 @@ function CourseOutlineModal({
                         setEditTitle(lesson.title)
                         setEditSummary(lesson.summary || '')
                       }}
-                      className="p-1.5 text-[var(--text-muted)] hover:text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] rounded-md transition cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-ink)] hover:bg-[var(--bg-subtle)] rounded-xl border border-[var(--border-hairline)] transition cursor-pointer"
                       title="Rename or update summary"
                     >
-                      <Edit3 size={13} />
+                      <Edit3 size={14} />
                     </button>
 
                     {/* Delete */}
@@ -2926,10 +2983,10 @@ function CourseOutlineModal({
                       type="button"
                       disabled={isDeletingThis}
                       onClick={() => handleDeleteLesson(lesson)}
-                      className="p-1.5 text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-md transition cursor-pointer disabled:opacity-50"
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-500/10 rounded-xl border border-transparent hover:border-red-500/25 transition cursor-pointer disabled:opacity-50"
                       title="Delete lesson"
                     >
-                      {isDeletingThis ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                      {isDeletingThis ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     </button>
                   </div>
                 </div>

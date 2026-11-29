@@ -17,7 +17,7 @@ export function sanitizeNextUrl(next: string | null | undefined): string | null 
   }
 
   try {
-    // Validate by attempting to parse as relative URL with a fixed base
+    // Validate by attempting to parse as relative URL with a fixed internal dummy origin
     const parsed = new URL(trimmed, 'https://bbcc.internal')
     if (parsed.origin !== 'https://bbcc.internal') {
       return null
@@ -48,36 +48,80 @@ export function getShareUrl(shareCode: string): string {
 
 export const NEXT_DESTINATION_COOKIE = 'bbcc_next_destination'
 
+export interface DestinationPayload {
+  dest: string
+  expiresAt: number
+  inviteName?: string
+}
+
+const DESTINATION_MAX_AGE_SECONDS = 3600 // 1 hour short lifecycle
+
 /**
- * Saves the sanitized next destination to cookie (valid for 7 days).
+ * Saves the sanitized next destination to cookie with a 1-hour expiry.
  */
-export function setDestinationCookie(dest: string): void {
+export function setDestinationCookie(dest: string, inviteName?: string): void {
   if (typeof document === 'undefined') return
   const safe = sanitizeNextUrl(dest)
   if (!safe) return
-  document.cookie = `${NEXT_DESTINATION_COOKIE}=${encodeURIComponent(safe)}; path=/; max-age=604800; SameSite=Lax`
+
+  const payload: DestinationPayload = {
+    dest: safe,
+    expiresAt: Date.now() + DESTINATION_MAX_AGE_SECONDS * 1000,
+    inviteName: inviteName || undefined,
+  }
+
+  const encoded = encodeURIComponent(JSON.stringify(payload))
+  document.cookie = `${NEXT_DESTINATION_COOKIE}=${encoded}; path=/; max-age=${DESTINATION_MAX_AGE_SECONDS}; SameSite=Lax`
 }
 
 /**
- * Reads the next destination from cookie, if present and valid.
+ * Reads the next destination from cookie if present and unexpired.
+ * Clears the cookie if it is expired.
  */
-export function getDestinationCookie(): string | null {
+export function getDestinationCookie(): DestinationPayload | null {
   if (typeof document === 'undefined') return null
   const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${NEXT_DESTINATION_COOKIE}=([^;]*)`))
   if (!match) return null
+
   try {
-    return sanitizeNextUrl(decodeURIComponent(match[1]))
+    const raw = decodeURIComponent(match[1])
+    // Support JSON payload
+    if (raw.startsWith('{')) {
+      const parsed = JSON.parse(raw) as DestinationPayload
+      if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
+        clearDestinationCookie()
+        return null
+      }
+      const safe = sanitizeNextUrl(parsed.dest)
+      if (!safe) {
+        clearDestinationCookie()
+        return null
+      }
+      return { ...parsed, dest: safe }
+    }
+
+    // Support legacy string cookie with sanitize check
+    const safe = sanitizeNextUrl(raw)
+    if (!safe) {
+      clearDestinationCookie()
+      return null
+    }
+    return {
+      dest: safe,
+      expiresAt: Date.now() + DESTINATION_MAX_AGE_SECONDS * 1000,
+    }
   } catch {
+    clearDestinationCookie()
     return null
   }
 }
 
 /**
- * Clears the next destination cookie after consumption.
+ * Clears the next destination cookie after consumption or abandonment.
  */
 export function clearDestinationCookie(): void {
   if (typeof document === 'undefined') return
-  document.cookie = `${NEXT_DESTINATION_COOKIE}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`
+  document.cookie = `${NEXT_DESTINATION_COOKIE}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; max-age=0; SameSite=Lax`
 }
 
 /**
@@ -93,5 +137,3 @@ export function generateShareCode(): string {
   }
   return result
 }
-
-

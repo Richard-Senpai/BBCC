@@ -247,23 +247,23 @@ export default function MemberRosterTable({
 
                     {/* Actions */}
                     <td className="py-3 pl-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                      <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
                         <button
                           type="button"
                           onClick={() => handleOpenTagModal(member)}
-                          className="px-2 py-1 text-[10px] font-medium text-[var(--text-ink)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer shadow-2xs"
+                          className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--text-ink)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
                           title={`Assign or edit cosmetic tag for ${member.full_name}`}
                         >
-                          <Tag size={11} strokeWidth={1.75} className="text-[var(--olive-accent)]" />
+                          <Tag size={13} strokeWidth={1.75} className="text-[var(--olive-accent)] shrink-0" />
                           <span>{member.display_tag ? 'Edit Tag' : 'Tag'}</span>
                         </button>
 
                         <Link
                           href={`/dashboard?as_member=${member.id}`}
-                          className="px-2 py-1 text-[10px] font-medium text-[var(--text-ink)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] transition flex items-center gap-1 shadow-2xs"
+                          className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--text-ink)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5 shadow-2xs"
                           title={`Preview ${member.full_name}'s dashboard`}
                         >
-                          <Eye size={11} strokeWidth={1.75} className="text-[var(--flame-accent)]" />
+                          <Eye size={13} strokeWidth={1.75} className="text-[var(--flame-accent)] shrink-0" />
                           <span>View</span>
                         </Link>
 
@@ -271,19 +271,19 @@ export default function MemberRosterTable({
                           <button
                             type="button"
                             onClick={() => handleAction(member.full_name, 'Commend')}
-                            className="px-2 py-1 text-[10px] font-medium text-[var(--olive-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--olive-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5 cursor-pointer"
                           >
                             <span>Commend</span>
-                            <Award size={11} strokeWidth={1.75} />
+                            <Award size={13} strokeWidth={1.75} className="shrink-0" />
                           </button>
                         ) : (
                           <button
                             type="button"
                             onClick={() => handleAction(member.full_name, 'Remind')}
-                            className="px-2 py-1 text-[10px] font-medium text-[var(--flame-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] transition flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--flame-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5 cursor-pointer"
                           >
                             <span>Remind</span>
-                            <Bell size={11} strokeWidth={1.75} />
+                            <Bell size={13} strokeWidth={1.75} className="shrink-0" />
                           </button>
                         )}
                       </div>

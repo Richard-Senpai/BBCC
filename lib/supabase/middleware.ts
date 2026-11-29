@@ -10,6 +10,29 @@ import type { Profile } from '@/lib/types'
 export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl
 
+  // ── Canonical Domain Redirection ───────────────────────────
+  const canonicalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL
+  if (canonicalSiteUrl) {
+    try {
+      const canonical = new URL(canonicalSiteUrl)
+      const host = request.headers.get('host') || request.nextUrl.host
+      const proto = request.headers.get('x-forwarded-proto') || request.nextUrl.protocol.replace(':', '')
+
+      // Exclude local dev/testing
+      if (host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
+        const isHostMismatch = canonical.host && host.toLowerCase() !== canonical.host.toLowerCase()
+        const isProtoMismatch = canonical.protocol === 'https:' && proto === 'http'
+
+        if (isHostMismatch || isProtoMismatch) {
+          const redirectUrl = new URL(request.nextUrl.pathname + request.nextUrl.search, canonicalSiteUrl)
+          return NextResponse.redirect(redirectUrl, 308)
+        }
+      }
+    } catch {
+      // Ignore invalid canonical URL
+    }
+  }
+
   const isProtectedMember =
     pathname.startsWith('/home') ||
     pathname.startsWith('/dashboard') ||
@@ -30,7 +53,7 @@ export async function updateSession(request: NextRequest) {
   const hasAuthCookie = allCookies.some(
     (c) =>
       c.name.includes('-auth-token') ||
-      c.name.startsWith('sb-') && c.name.endsWith('-token')
+      (c.name.startsWith('sb-') && c.name.endsWith('-token'))
   )
 
   // FAST PATH 1: Unauthenticated user with no auth cookies
@@ -41,11 +64,6 @@ export async function updateSession(request: NextRequest) {
       return NextResponse.redirect(url)
     }
     // Public routes (/login, /signup, /join/*, /) require no Supabase network call
-    return NextResponse.next({ request })
-  }
-
-  // FAST PATH 2: Public shareable links (/join/*) don't require blocking profile checks in middleware
-  if (isPublicShareLanding) {
     return NextResponse.next({ request })
   }
 

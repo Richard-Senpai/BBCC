@@ -18,7 +18,7 @@ import {
 import { createClient } from '@/lib/supabase/client'
 import BBCCLogo from '@/components/BBCCLogo'
 import ThemeToggle from '@/components/ThemeToggle'
-import { sanitizeNextUrl, getDestinationCookie, setDestinationCookie } from '@/lib/share-utils'
+import { sanitizeNextUrl, setDestinationCookie, clearDestinationCookie } from '@/lib/share-utils'
 import { getSharePreview } from '@/lib/actions/challenges'
 import { FELLOWSHIP_UNITS, type SharePreview } from '@/lib/types'
 
@@ -49,13 +49,13 @@ function SignupContent() {
   const [invitePreview, setInvitePreview] = useState<SharePreview | null>(null)
 
   useEffect(() => {
-    const valid = sanitizeNextUrl(rawNext) || getDestinationCookie()
-    if (valid) {
-      setNextDest(valid)
-      setDestinationCookie(valid)
+    const validFromQuery = sanitizeNextUrl(rawNext)
+    if (validFromQuery) {
+      setNextDest(validFromQuery)
+      setDestinationCookie(validFromQuery)
 
       // If next is a join link, fetch preview for invite banner
-      const match = valid.match(/^\/join\/([a-zA-Z0-9_-]+)/)
+      const match = validFromQuery.match(/^\/join\/([a-zA-Z0-9_-]+)/)
       if (match) {
         getSharePreview(match[1]).then((res) => {
           if (res && res.status !== 'unavailable') {
@@ -63,6 +63,12 @@ function SignupContent() {
           }
         })
       }
+    } else {
+      // Direct visit to /login or /signup without invite param:
+      // User did NOT come from a link -> never show banner and wipe any abandoned cookie
+      setNextDest(null)
+      setInvitePreview(null)
+      clearDestinationCookie()
     }
   }, [rawNext])
 
@@ -173,11 +179,15 @@ function SignupContent() {
         .single()) as { data: { role: string; status?: string } | null; error: unknown }
 
       if (profile?.role === 'admin') {
-        router.push(nextDest || '/admin')
+        const dest = nextDest || '/admin'
+        clearDestinationCookie()
+        router.push(dest)
       } else if (profile?.status === 'pending' || profile?.status === 'rejected') {
         router.push('/pending')
       } else {
-        router.push(nextDest || '/home')
+        const dest = nextDest || '/home'
+        clearDestinationCookie()
+        router.push(dest)
       }
       router.refresh()
     } else {
@@ -216,11 +226,15 @@ function SignupContent() {
         .single()) as { data: { role: string; status?: string } | null; error: unknown }
 
       if (profile?.role === 'admin') {
-        router.push(nextDest || '/admin')
+        const dest = nextDest || '/admin'
+        clearDestinationCookie()
+        router.push(dest)
       } else if (profile?.status === 'pending' || profile?.status === 'rejected') {
         router.push('/pending')
       } else {
-        router.push(nextDest || '/home')
+        const dest = nextDest || '/home'
+        clearDestinationCookie()
+        router.push(dest)
       }
       router.refresh()
     }

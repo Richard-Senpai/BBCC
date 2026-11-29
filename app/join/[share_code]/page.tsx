@@ -16,7 +16,7 @@ import {
   Sparkles,
   CheckCircle2,
 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import {
   getSharePreview,
   getChallengeByShareCode,
@@ -93,10 +93,7 @@ export default async function JoinShareCodePage({ params }: PageProps) {
   const { share_code } = await params
   const code = (share_code || '').trim()
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
 
   // ────────────────────────────────────────────────────────────
   // CASE A: ANONYMOUS VISITOR (Not logged in)
@@ -204,18 +201,22 @@ export default async function JoinShareCodePage({ params }: PageProps) {
 
             <div className="pt-2 space-y-2">
               <Link
-                href={`/signup?tab=register&next=${encodeURIComponent(joinDest)}`}
+                href={`/signup?tab=login&next=${encodeURIComponent(joinDest)}`}
                 className="w-full py-2.5 px-4 rounded-xl bg-[var(--flame-accent)] hover:opacity-90 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition shadow-xs"
               >
-                <Sparkles size={13} />
-                <span>Create Church Account to Join</span>
+                <span>Already have an account? Log in</span>
+                <ArrowRight size={13} />
               </Link>
               <Link
-                href={`/signup?tab=login&next=${encodeURIComponent(joinDest)}`}
+                href={`/signup?tab=register&next=${encodeURIComponent(joinDest)}`}
                 className="w-full py-2.5 px-4 rounded-xl bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] border border-[var(--border-hairline)] text-[var(--text-ink)] text-xs font-medium flex items-center justify-center gap-1.5 transition"
               >
-                <span>Already have an account? Sign In</span>
+                <Sparkles size={13} />
+                <span>Create account</span>
               </Link>
+              <p className="text-[11px] text-[var(--text-muted)] pt-1 text-center">
+                Opened from WhatsApp or another app? Log in with your church account to jump straight in.
+              </p>
             </div>
           </div>
         </div>
@@ -235,18 +236,15 @@ export default async function JoinShareCodePage({ params }: PageProps) {
   // ────────────────────────────────────────────────────────────
   // CASE B: AUTHENTICATED USER
   // ────────────────────────────────────────────────────────────
-  const { data: profile } = (await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()) as { data: Profile | null; error: unknown }
+  const profile = await getCurrentProfile()
+  const supabase = await createClient()
 
   // 1. Pending or Rejected church account holding check
   if (profile && profile.role !== 'admin' && (profile.status === 'pending' || profile.status === 'rejected')) {
     const cookieStore = await cookies()
     cookieStore.set(NEXT_DESTINATION_COOKIE, `/join/${code}`, {
       path: '/',
-      maxAge: 60 * 60 * 24 * 7,
+      maxAge: 3600, // 1 hour max
       sameSite: 'lax',
     })
     redirect('/pending')
