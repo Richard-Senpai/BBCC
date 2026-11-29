@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import { getMemberHubData } from '@/lib/actions/challenges'
 import { getMemberCoursesHubData } from '@/lib/actions/courses'
 import type { Profile, HubCourseItem } from '@/lib/types'
@@ -75,19 +75,11 @@ export interface HomeData {
 export async function getHomeData(): Promise<HomeData | null> {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await getCurrentUser()
   if (!user) return null
 
-  // 1. Fetch current profile
-  const { data: profile } = (await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()) as { data: Profile | null; error: unknown }
-
+  // 1. Fetch cached profile
+  const profile = await getCurrentProfile()
   if (!profile) return null
 
   // 2. Parallel data fetching with resilient defaults

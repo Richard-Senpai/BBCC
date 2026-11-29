@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { cookies } from 'next/headers'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import BBCCLogo from '@/components/BBCCLogo'
 import UserAvatar from '@/components/UserAvatar'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -165,9 +165,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   const supabase = await createClient()
   const resolvedParams = searchParams ? await searchParams : {}
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect('/login')
 
   // Save session cookie if challenge was explicitly requested via search params
@@ -184,13 +182,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
     }
   }
 
-  // ── Fetch current logged-in user profile ────────────────────
-  const { data: profile } = (await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()) as { data: Profile | null; error: unknown }
-
+  // ── Fetch cached current logged-in user profile ─────────────
+  const profile = await getCurrentProfile()
   if (!profile) redirect('/login')
 
   const isAdmin = profile.role === 'admin'
@@ -300,7 +293,7 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   // ── Fetch active day & effective member data in parallel ───
   let dayQuery = supabase
     .from('challenge_days')
-    .select('*')
+    .select('*, activities(id, challenge_day_id, description, sort_order, video_url)')
     .eq('day_number', activeDayNum)
 
   if (targetChallengeId) {
@@ -348,21 +341,8 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   ])
 
   const dayRow = challengeRes.data
-  let activities: Activity[] = []
-
-  if (dayRow?.id) {
-    const { data: actData, error: actError } = await supabase
-      .from('activities')
-      .select('id, challenge_day_id, description, sort_order, video_url')
-      .eq('challenge_day_id', dayRow.id)
-      .order('sort_order', { ascending: true })
-
-    if (actError) {
-      console.error(`[Dashboard] Error loading activities for day ${activeDayNum} (${dayRow.id}):`, actError)
-    } else {
-      activities = actData ?? []
-    }
-  }
+  const rawActivities = (dayRow?.activities as Activity[] | undefined) ?? []
+  const activities: Activity[] = rawActivities.slice().sort((a, b) => a.sort_order - b.sort_order)
 
   // Fetch active day's journal note for user if day exists (strictly private)
   let initialJournalNote = ''
@@ -383,10 +363,10 @@ export default async function DashboardPage({ searchParams }: DashboardPageProps
   }
 
   const todayChallenge: ChallengeDayWithActivities | null = dayRow
-    ? {
+    ? ({
         ...dayRow,
         activities,
-      }
+      } as unknown as ChallengeDayWithActivities)
     : null
 
   const completedActivityIds = (activityCompRes.data ?? []).map((c) => c.activity_id)

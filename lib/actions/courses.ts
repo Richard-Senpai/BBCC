@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import type {
   HubCourseItem,
   MemberCourseCardState,
@@ -91,20 +91,12 @@ function calculateCourseExpiry(
 export async function getMemberCoursesHubData(): Promise<HubCourseItem[]> {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await getCurrentUser()
   if (!user) {
     return []
   }
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, role, status')
-    .eq('id', user.id)
-    .single()
-
+  const profile = await getCurrentProfile()
   const isAdmin = profile?.role === 'admin'
 
   // Fetch published courses

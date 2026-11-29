@@ -182,15 +182,18 @@ function ImageBlock({ content }: { content: ImageBlockContent }) {
 // ─────────────────────────────────────────────────────────────
 
 function VideoBlock({ content }: { content: VideoBlockContent }) {
+  const [isPlaying, setIsPlaying] = React.useState(false)
+
   if (!content || !content.video_id) return null
 
   // Ensure video_id is strictly alphanumeric (11 characters) to prevent attribute injection
   const safeVideoId = content.video_id.replace(/[^a-zA-Z0-9_-]/g, '')
   if (safeVideoId.length !== 11) return null
 
-  const startParam = content.start_seconds && content.start_seconds > 0 ? `?start=${content.start_seconds}` : ''
-  const embedUrl = `https://www.youtube-nocookie.com/embed/${safeVideoId}${startParam}`
+  const startParam = content.start_seconds && content.start_seconds > 0 ? `&start=${content.start_seconds}` : ''
+  const embedUrl = `https://www.youtube-nocookie.com/embed/${safeVideoId}?autoplay=1${startParam}`
   const directWatchUrl = `https://www.youtube.com/watch?v=${safeVideoId}`
+  const thumbnailUrl = `https://i.ytimg.com/vi/${safeVideoId}/hqdefault.jpg`
 
   return (
     <div className="w-full my-4 space-y-2">
@@ -201,16 +204,39 @@ function VideoBlock({ content }: { content: VideoBlockContent }) {
         </h4>
       )}
 
-      {/* 16:9 Responsive aspect ratio */}
+      {/* 16:9 Responsive aspect ratio with Click-to-Play Facade */}
       <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black shadow-md border border-stone-200 dark:border-stone-800">
-        <iframe
-          src={embedUrl}
-          title={content.title || 'YouTube video'}
-          loading="lazy"
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-          allowFullScreen
-          className="absolute inset-0 w-full h-full border-0"
-        />
+        {isPlaying ? (
+          <iframe
+            src={embedUrl}
+            title={content.title || 'YouTube video'}
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+            className="absolute inset-0 w-full h-full border-0"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsPlaying(true)}
+            aria-label={`Play video: ${content.title || 'YouTube video'}`}
+            className="group absolute inset-0 w-full h-full flex items-center justify-center cursor-pointer overflow-hidden focus:outline-hidden"
+          >
+            {/* Poster Thumbnail */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={thumbnailUrl}
+              alt={content.title || 'Video thumbnail'}
+              loading="lazy"
+              className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+            />
+            {/* Dark gradient overlay */}
+            <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
+            {/* Play Button Icon */}
+            <div className="relative z-10 w-14 h-14 rounded-full bg-red-600 text-white flex items-center justify-center shadow-lg transition-transform duration-200 group-hover:scale-110">
+              <Play className="w-6 h-6 fill-current translate-x-0.5" />
+            </div>
+          </button>
+        )}
       </div>
 
       {/* Fallback Watch on YouTube link */}

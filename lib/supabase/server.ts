@@ -1,6 +1,7 @@
+import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import type { Database } from '@/lib/types'
+import type { Database, Profile } from '@/lib/types'
 
 /**
  * Server-side Supabase client.
@@ -32,3 +33,34 @@ export async function createClient() {
     }
   )
 }
+
+/**
+ * Request-scoped cached getter for the current authenticated User.
+ * Deduplicates multiple getUser() calls across layouts, pages, and actions
+ * within a single HTTP request lifecycle.
+ */
+export const getCurrentUser = cache(async () => {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  return user
+})
+
+/**
+ * Request-scoped cached getter for the current User's Profile.
+ * Deduplicates profile lookups within a single HTTP request lifecycle.
+ */
+export const getCurrentProfile = cache(async () => {
+  const user = await getCurrentUser()
+  if (!user) return null
+
+  const supabase = await createClient()
+  const { data: profile } = (await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', user.id)
+    .single()) as { data: Profile | null; error: unknown }
+
+  return profile
+})

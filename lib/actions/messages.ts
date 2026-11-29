@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import type { Message } from '@/lib/types'
 
 export type PostMessageInput =
@@ -226,26 +226,17 @@ export async function markChatAsSeen(): Promise<{ success: boolean; error?: stri
  */
 export async function getChatUnreadStatus(): Promise<{ unread: boolean; lastSeenAt?: string | null }> {
   try {
+    const user = await getCurrentUser()
+    if (!user) {
+      return { unread: false }
+    }
+
+    const profile = await getCurrentProfile()
+    if (!profile || !profile.last_seen_chat_at) {
+      return { unread: false }
+    }
+
     const supabase = await createClient()
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser()
-
-    if (authError || !user) {
-      return { unread: false }
-    }
-
-    const { data: profile, error: profError } = await supabase
-      .from('profiles')
-      .select('last_seen_chat_at')
-      .eq('id', user.id)
-      .single()
-
-    if (profError || !profile || !profile.last_seen_chat_at) {
-      return { unread: false }
-    }
 
     // Query for any message newer than member's last_seen_chat_at sent by someone other than themselves
     const { data: unreadMsg, error: msgError } = await supabase

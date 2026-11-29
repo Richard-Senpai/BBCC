@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import { getEffectiveChallenge } from '@/lib/challenge-session'
 import CommunityChat from '@/components/community/CommunityChat'
 import type { MessageWithSender, Profile } from '@/lib/types'
@@ -9,26 +9,12 @@ export const dynamic = 'force-dynamic'
 export default async function CommunityPage() {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await getCurrentUser()
   if (!user) {
     redirect('/login')
   }
 
-  // Parallel fetches for user profile, effective challenge, and initial messages
-  const [profileRes, challengeCtx, messagesRes] = await Promise.all([
-    supabase.from('profiles').select('*').eq('id', user.id).single(),
-    getEffectiveChallenge(),
-    supabase
-      .from('messages')
-      .select('id, user_id, content, image_url, created_at, profiles(id, full_name, avatar_url, fellowship_unit, role, display_tag)')
-      .order('created_at', { ascending: true })
-      .limit(150),
-  ])
-
-  const profile = profileRes.data as Profile | null
+  const profile = await getCurrentProfile()
   if (!profile) {
     redirect('/login')
   }
@@ -37,6 +23,16 @@ export default async function CommunityPage() {
   if (!isAdmin && (profile.status === 'pending' || profile.status === 'rejected')) {
     redirect('/pending')
   }
+
+  // Parallel fetches for effective challenge and initial messages
+  const [challengeCtx, messagesRes] = await Promise.all([
+    getEffectiveChallenge(),
+    supabase
+      .from('messages')
+      .select('id, user_id, content, image_url, created_at, profiles(id, full_name, avatar_url, fellowship_unit, role, display_tag)')
+      .order('created_at', { ascending: true })
+      .limit(100),
+  ])
 
   const durationDays = challengeCtx.durationDays
   const challengeName = challengeCtx.challengeName

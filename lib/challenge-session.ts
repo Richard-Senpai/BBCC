@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import type { Challenge, ChallengeStatus, EnrollmentMode } from '@/lib/types'
 
 export const SELECTED_CHALLENGE_COOKIE = 'bbcc_selected_challenge_id'
@@ -155,16 +155,10 @@ export async function getEffectiveChallenge(
   const enrollmentMode: EnrollmentMode = (selected.enrollment_mode as EnrollmentMode) || 'open'
 
   let canAccess = true
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
 
   if (user) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('role, status')
-      .eq('id', user.id)
-      .single()
+    const profile = await getCurrentProfile()
 
     const isAdmin = profile?.role === 'admin'
     const isApprovedAccount = profile?.status === 'approved'

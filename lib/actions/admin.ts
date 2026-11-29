@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { cookies } from 'next/headers'
 import { randomUUID } from 'crypto'
 import { generateShareCode } from '@/lib/share-utils'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import { SELECTED_CHALLENGE_COOKIE } from '@/lib/challenge-session'
 import type {
   Profile,
@@ -40,24 +40,15 @@ function checkDateOverlap(
 }
 
 async function assertAdmin() {
-  const supabase = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
+  if (!user) throw new Error('Unauthenticated: please sign in')
 
-  if (authError || !user) throw new Error('Unauthenticated: please sign in')
-
-  const { data: profile, error: profError } = await supabase
-    .from('profiles')
-    .select('role')
-    .eq('id', user.id)
-    .single() as { data: Pick<Profile, 'role'> | null; error: unknown }
-
-  if (profError || !profile || profile.role !== 'admin') {
+  const profile = await getCurrentProfile()
+  if (!profile || profile.role !== 'admin') {
     throw new Error('Forbidden: Administrator privileges required')
   }
 
+  const supabase = await createClient()
   return { supabase, user }
 }
 

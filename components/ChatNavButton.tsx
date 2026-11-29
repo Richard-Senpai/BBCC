@@ -96,7 +96,7 @@ export default function ChatNavButton({ className = '' }: ChatNavButtonProps) {
       isMounted = false
       supabase.removeChannel(channel)
     }
-  }, [checkUnread])
+  }, [])
 
   const handleClick = () => {
     if (hasUnread) {

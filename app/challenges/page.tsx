@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import { getMemberHubData } from '@/lib/actions/challenges'
 import { getMemberCoursesHubData } from '@/lib/actions/courses'
 import ChallengesView from '@/components/challenges/ChallengesView'
@@ -11,21 +11,13 @@ export const revalidate = 0
 export default async function ChallengesPage() {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await getCurrentUser()
   if (!user) {
     redirect('/login')
   }
 
-  // Fetch current user profile
-  const { data: profile } = (await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()) as { data: Profile | null; error: unknown }
-
+  // Fetch cached current user profile
+  const profile = await getCurrentProfile()
   if (!profile) {
     redirect('/login')
   }

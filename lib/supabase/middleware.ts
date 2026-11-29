@@ -5,9 +5,50 @@ import type { Profile } from '@/lib/types'
 
 /**
  * Middleware Supabase client.
- * Used in middleware.ts to refresh the user's session on every request.
+ * Refreshes user sessions and enforces route guards with minimal network hops.
  */
 export async function updateSession(request: NextRequest) {
+  const { pathname } = request.nextUrl
+
+  const isProtectedMember =
+    pathname.startsWith('/home') ||
+    pathname.startsWith('/dashboard') ||
+    pathname.startsWith('/community') ||
+    pathname.startsWith('/leaderboard') ||
+    pathname.startsWith('/hub') ||
+    pathname.startsWith('/challenges') ||
+    pathname.startsWith('/courses') ||
+    pathname.startsWith('/profile')
+  const isProtectedAdmin = pathname.startsWith('/admin')
+  const isHoldingRoute = pathname.startsWith('/pending')
+  const isAuthRoute =
+    pathname.startsWith('/login') || pathname.startsWith('/signup')
+  const isPublicShareLanding = pathname.startsWith('/join/')
+
+  // Check if any Supabase session cookies exist in request
+  const allCookies = request.cookies.getAll()
+  const hasAuthCookie = allCookies.some(
+    (c) =>
+      c.name.includes('-auth-token') ||
+      c.name.startsWith('sb-') && c.name.endsWith('-token')
+  )
+
+  // FAST PATH 1: Unauthenticated user with no auth cookies
+  if (!hasAuthCookie) {
+    if (isProtectedMember || isProtectedAdmin || isHoldingRoute) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      return NextResponse.redirect(url)
+    }
+    // Public routes (/login, /signup, /join/*, /) require no Supabase network call
+    return NextResponse.next({ request })
+  }
+
+  // FAST PATH 2: Public shareable links (/join/*) don't require blocking profile checks in middleware
+  if (isPublicShareLanding) {
+    return NextResponse.next({ request })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient<Database>(
@@ -31,26 +72,10 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  // Refresh session — do NOT remove this await
+  // Refresh session
   const {
     data: { user },
   } = await supabase.auth.getUser()
-
-  const { pathname } = request.nextUrl
-
-  const isProtectedMember =
-    pathname.startsWith('/home') ||
-    pathname.startsWith('/dashboard') ||
-    pathname.startsWith('/community') ||
-    pathname.startsWith('/leaderboard') ||
-    pathname.startsWith('/hub') ||
-    pathname.startsWith('/challenges') ||
-    pathname.startsWith('/courses') ||
-    pathname.startsWith('/profile')
-  const isProtectedAdmin = pathname.startsWith('/admin')
-  const isHoldingRoute = pathname.startsWith('/pending')
-  const isAuthRoute =
-    pathname.startsWith('/login') || pathname.startsWith('/signup')
 
   // Unauthenticated user hitting any protected or holding route → redirect to login
   if (!user && (isProtectedMember || isProtectedAdmin || isHoldingRoute)) {
@@ -61,6 +86,14 @@ export async function updateSession(request: NextRequest) {
 
   // Authenticated user checks
   if (user) {
+    // Only query profile when route access depends on role/status
+    const needsProfileCheck =
+      isProtectedMember || isProtectedAdmin || isHoldingRoute || isAuthRoute
+
+    if (!needsProfileCheck) {
+      return supabaseResponse
+    }
+
     const { data: profile } = (await supabase
       .from('profiles')
       .select('role, status')

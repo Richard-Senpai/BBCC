@@ -84,34 +84,9 @@ export default function CommunityChat({
     })
   }, [])
 
-  // 2. Fetch complete message history from Supabase on mount (guarantees history persists across sessions)
+  // 2. Initial scroll to bottom on mount
   useEffect(() => {
-    async function loadMessageHistory() {
-      const supabase = createClient()
-      const { data, error } = await supabase
-        .from('messages')
-        .select('id, user_id, content, image_url, created_at, profiles(id, full_name, avatar_url, fellowship_unit, role, display_tag)')
-        .order('created_at', { ascending: true })
-        .limit(200)
-
-      if (data) {
-        setMessages(data as unknown as MessageWithSender[])
-        setTimeout(() => scrollToBottom('auto'), 50)
-      } else if (error) {
-        console.warn('Initial joined messages query returned error, trying fallback:', error.message)
-        const fallbackRes = await supabase
-          .from('messages')
-          .select('id, user_id, content, image_url, created_at')
-          .order('created_at', { ascending: true })
-          .limit(200)
-        if (fallbackRes.data) {
-          setMessages(fallbackRes.data.map((m) => ({ ...m, profiles: null })) as unknown as MessageWithSender[])
-          setTimeout(() => scrollToBottom('auto'), 50)
-        }
-      }
-    }
-
-    loadMessageHistory()
+    scrollToBottom('auto')
   }, [])
 
   // 3. Subscribe to Supabase Realtime for live messages and deletions

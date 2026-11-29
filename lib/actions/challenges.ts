@@ -1,7 +1,8 @@
 'use server'
 
+import { cache } from 'react'
 import { cookies } from 'next/headers'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import { SELECTED_CHALLENGE_COOKIE } from '@/lib/challenge-session'
 import type { ChallengeStatus, EnrollmentMode, EnrollmentStatus, SharePreview, Challenge } from '@/lib/types'
 
@@ -59,21 +60,17 @@ export async function setSessionChallenge(challengeId: string) {
 export async function getMemberHubData(): Promise<HubDataResponse> {
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-
+  const user = await getCurrentUser()
   if (!user) {
     throw new Error('Unauthenticated')
   }
 
-  // 1. Fetch member profile and enrollments
-  const [profileRes, enrollmentsRes] = await Promise.all([
-    supabase.from('profiles').select('id, role, status').eq('id', user.id).single(),
+  // 1. Fetch cached member profile and enrollments
+  const [profile, enrollmentsRes] = await Promise.all([
+    getCurrentProfile(),
     supabase.from('challenge_enrollments').select('challenge_id, status').eq('user_id', user.id),
   ])
 
-  const profile = profileRes.data
   const userEnrollments = enrollmentsRes.data ?? []
 
   // 2. Fetch all daily challenges from public.challenges (or challenges_with_status)
@@ -455,10 +452,9 @@ export async function requestChallengeEnrollment(challengeId: string): Promise<{
  * Returns only safe fields (name, type, description, status, start_date, enrollment_mode).
  * Unpublished courses and unknown codes return { status: 'unavailable' }.
  */
-export async function getSharePreview(shareCode: string): Promise<SharePreview> {
+const getSharePreviewInternal = cache(async (code: string): Promise<SharePreview> => {
   try {
     const supabase = await createClient()
-    const code = (shareCode || '').trim()
     if (!code) {
       return { status: 'unavailable' }
     }
@@ -525,6 +521,10 @@ export async function getSharePreview(shareCode: string): Promise<SharePreview> 
     console.error('[getSharePreview] Error:', err)
     return { status: 'unavailable' }
   }
+})
+
+export async function getSharePreview(shareCode: string): Promise<SharePreview> {
+  return getSharePreviewInternal((shareCode || '').trim())
 }
 
 /**

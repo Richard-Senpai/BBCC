@@ -11,18 +11,22 @@ import {
   UserCheck,
   BookOpen,
 } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import dynamic from 'next/dynamic'
+import { createClient, getCurrentUser, getCurrentProfile } from '@/lib/supabase/server'
 import BBCCLogo from '@/components/BBCCLogo'
 import ThemeToggle from '@/components/ThemeToggle'
 import LogoutButton from '@/components/LogoutButton'
-import AdminChallengeSelector from '@/components/admin/AdminChallengeSelector'
-import ChallengesManager from '@/components/admin/ChallengesManager'
-import ScheduleSettingsCard from '@/components/admin/ScheduleSettingsCard'
-import CurriculumArchitect from '@/components/admin/CurriculumArchitect'
-import MemberRosterTable, { type MemberRosterItem } from '@/components/admin/MemberRosterTable'
-import AnnouncementManager from '@/components/admin/AnnouncementManager'
-import PendingApprovalsSection from '@/components/admin/PendingApprovalsSection'
+import { calculateMemberStreakFromCompletions } from '@/lib/streak-utils'
 import { getAdminChallenges } from '@/lib/actions/admin'
+import type { MemberRosterItem } from '@/components/admin/MemberRosterTable'
+
+const AdminChallengeSelector = dynamic(() => import('@/components/admin/AdminChallengeSelector'), { ssr: true })
+const ChallengesManager = dynamic(() => import('@/components/admin/ChallengesManager'), { ssr: true })
+const ScheduleSettingsCard = dynamic(() => import('@/components/admin/ScheduleSettingsCard'), { ssr: true })
+const CurriculumArchitect = dynamic(() => import('@/components/admin/CurriculumArchitect'), { ssr: true })
+const MemberRosterTable = dynamic(() => import('@/components/admin/MemberRosterTable'), { ssr: true })
+const AnnouncementManager = dynamic(() => import('@/components/admin/AnnouncementManager'), { ssr: true })
+const PendingApprovalsSection = dynamic(() => import('@/components/admin/PendingApprovalsSection'), { ssr: true })
 import type {
   Profile,
   ChallengeSettings,
@@ -41,18 +45,11 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const resolvedParams = searchParams ? await searchParams : {}
   const supabase = await createClient()
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) redirect('/login')
 
   // Double-check admin role
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', user.id)
-    .single()
-
+  const profile = await getCurrentProfile()
   if (!profile || profile.role !== 'admin') {
     redirect('/dashboard')
   }
@@ -78,14 +75,13 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
 
   let completionsQuery = supabase
     .from('completions')
-    .select('user_id, challenge_day_id, completed_at, challenge_days!inner(challenge_id)')
+    .select('user_id, challenge_day_id, completed_at, challenge_days!inner(day_number, challenge_id)')
 
   if (targetChallengeId) {
     completionsQuery = completionsQuery.eq('challenge_days.challenge_id', targetChallengeId)
   }
 
   const [
-    settingsRes,
     daysRes,
     countsRes,
     currentDayRes,
@@ -93,7 +89,6 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
     completionsRes,
     announcementsRes,
   ] = await Promise.all([
-    supabase.from('challenge_settings').select('*').eq('id', 1).single(),
     daysQuery,
     targetChallengeId
       ? supabase.rpc('get_day_completion_counts', { target_challenge_id: targetChallengeId })
@@ -112,7 +107,6 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
       .order('created_at', { ascending: false }),
   ])
 
-  const settings: ChallengeSettings | null = settingsRes.data
   const rawDays = daysRes.data ?? []
   const days: ChallengeDayWithActivities[] = rawDays.map((d) => ({
     ...d,
@@ -128,41 +122,37 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
   const allCompletions = completionsRes.data ?? []
   const announcements: AnnouncementWithAuthor[] = (announcementsRes.data as unknown as AnnouncementWithAuthor[]) ?? []
 
-  // Calculate Member Roster details for active approved members
-  const rosterItems: MemberRosterItem[] = await Promise.all(
-    approvedMembers.map(async (m) => {
-      const userComps = allCompletions.filter((c) => c.user_id === m.id)
-      const lastComp = userComps.sort(
-        (a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime()
-      )[0]
+  // Calculate Member Roster details for active approved members in memory (eliminates N+1 RPC loop)
+  const rosterItems: MemberRosterItem[] = approvedMembers.map((m) => {
+    const userComps = allCompletions.filter((c) => c.user_id === m.id)
+    const lastComp = userComps.sort(
+      (a, b) => new Date(b.completed_at).getTime() - new Date(a.completed_at).getTime()
+    )[0]
 
-      const statsRes = targetChallengeId
-        ? await supabase.rpc('get_member_stats', { member_id: m.id, target_challenge_id: targetChallengeId })
-        : await supabase.rpc('get_member_stats', { member_id: m.id })
-      const stats = (statsRes.data as { current_streak: number; longest_run: number }[] | null)?.[0] ?? {
-        current_streak: 0,
-        longest_run: 0,
-      }
+    const dayNumbers = userComps
+      .map((c) => (c.challenge_days as any)?.day_number)
+      .filter((n): n is number => typeof n === 'number')
 
-      return {
-        id: m.id,
-        full_name: m.full_name || 'Anonymous Believer',
-        email: m.email,
-        fellowship_unit: m.fellowship_unit || 'General Assembly',
-        avatar_url: m.avatar_url ?? null,
-        display_tag: m.display_tag ?? null,
-        role: m.role,
-        current_streak: stats.current_streak,
-        longest_run: stats.longest_run,
-        total_completed: userComps.length,
-        last_activity_date: lastComp?.completed_at ?? null,
-      }
-    })
-  )
+    const { currentStreak, longestRun } = calculateMemberStreakFromCompletions(dayNumbers, currentDay)
 
-  const durationDays = selectedChallenge?.duration_days ?? settings?.duration_days ?? 40
-  const challengeName = selectedChallenge?.name ?? settings?.challenge_name ?? 'Overcomer'
-  const startDateStr = selectedChallenge?.start_date ?? settings?.start_date ?? null
+    return {
+      id: m.id,
+      full_name: m.full_name || 'Anonymous Believer',
+      email: m.email,
+      fellowship_unit: m.fellowship_unit || 'General Assembly',
+      avatar_url: m.avatar_url ?? null,
+      display_tag: m.display_tag ?? null,
+      role: m.role,
+      current_streak: currentStreak,
+      longest_run: longestRun,
+      total_completed: userComps.length,
+      last_activity_date: lastComp?.completed_at ?? null,
+    }
+  })
+
+  const durationDays = selectedChallenge?.duration_days ?? 40
+  const challengeName = selectedChallenge?.name ?? 'Overcomer'
+  const startDateStr = selectedChallenge?.start_date ?? null
 
   // ── Stat calculations ──────────────────────────────────────
   const readyDaysCount = days.filter((d) => (d.activities?.length ?? 0) > 0).length
