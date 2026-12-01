@@ -114,7 +114,9 @@ export type ChallengeWithStats = ChallengeWithStatus & {
   members_completed?: number
 }
 
-export type CourseBlockType = 'rich_text' | 'image_text' | 'image' | 'video' | 'link'
+import type { EmbedProviderId, EmbedAspectRatio } from './embed-providers'
+
+export type CourseBlockType = 'rich_text' | 'image_text' | 'image' | 'video' | 'link' | 'embed' | 'code'
 
 export type CourseLesson = {
   id: string
@@ -187,12 +189,45 @@ export type LinkBlockContent = {
   description?: string | null
 }
 
+/**
+ * 6. Safe Embed Block Content
+ * Stores ONLY allowlist-validated metadata — NEVER raw pasted HTML.
+ * At render time, LessonBlockRenderer builds the <iframe> with loading="lazy",
+ * referrerpolicy="strict-origin-when-cross-origin", restrictive sandbox, and
+ * provider-scoped allow attributes from lib/embed-providers.ts.
+ * Note: 'required' flag is stored on the course_blocks.required boolean column.
+ */
+export type EmbedBlockContent = {
+  provider: EmbedProviderId | null
+  embed_url: string // Strictly normalized https:// embed URL from allowlist
+  page_url: string // Strictly https:// URL for "Open in new tab" fallback
+  title?: string | null // Also used as iframe title for accessibility
+  aspect_ratio: EmbedAspectRatio // '16:9' | '4:3' | '1:1' | 'tall'
+  height_px?: number | null // Used when aspect_ratio === 'tall', clamped 300..1200
+  caption?: string | null
+  sharing_checked?: boolean // Optional editor reminder for Google Drive/Docs sharing
+  youtube_video_id?: string | null // Present when provider === 'youtube'
+  youtube_start_seconds?: number | null
+}
+
+/**
+ * 7. Code Snippet Block Content
+ * Displays formatted monospace code as escaped plain text only — never executed.
+ */
+export type CodeBlockContent = {
+  code: string
+  language?: string | null
+  caption?: string | null
+}
+
 export type CourseBlockContent =
   | RichTextBlockContent
   | ImageTextBlockContent
   | ImageBlockContent
   | VideoBlockContent
   | LinkBlockContent
+  | EmbedBlockContent
+  | CodeBlockContent
 
 export type CourseBlock = {
   id: string

@@ -66,9 +66,11 @@ export default function LessonDetailView({
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [isCompleted, setIsCompleted] = useState(initialIsCompleted)
 
-  // Identify required link blocks that are not yet confirmed
-  const requiredLinkBlocks = blocks.filter((b) => b.type === 'link' && b.required)
-  const unconfirmedRequiredBlocks = requiredLinkBlocks.filter(
+  // Identify required link or embed blocks that are not yet confirmed
+  const requiredActionBlocks = blocks.filter(
+    (b) => (b.type === 'link' || b.type === 'embed') && b.required
+  )
+  const unconfirmedRequiredBlocks = requiredActionBlocks.filter(
     (b) => !confirmedBlockIds.has(b.id)
   )
   const hasUnconfirmedRequired = unconfirmedRequiredBlocks.length > 0 && !isPreview
@@ -120,7 +122,7 @@ export default function LessonDetailView({
   const previewQuery = isPreview ? '?preview=true' : ''
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-ink)] pb-32 transition-colors">
+    <div className="min-h-screen overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-ink)] pb-32 transition-colors">
       {/* ── Admin Preview Banner ─────────────────────────────── */}
       {isPreview && (
         <div className="bg-purple-600 text-white px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-3 shadow-sm sticky top-0 z-50">
@@ -318,7 +320,7 @@ export default function LessonDetailView({
 
                 {hasUnconfirmedRequired && (
                   <span className="text-[11px] text-amber-700 dark:text-amber-400 font-medium">
-                    Open the test link and confirm to continue
+                    Complete and confirm the required step{unconfirmedRequiredBlocks.length > 1 ? 's' : ''} above to continue
                   </span>
                 )}
               </div>

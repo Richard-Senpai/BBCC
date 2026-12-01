@@ -23,6 +23,11 @@ import {
   AlignRight,
   ArrowUpToLine,
   ExternalLink,
+  Globe,
+  Code2,
+  ShieldCheck,
+  AlertTriangle,
+  Info,
 } from 'lucide-react'
 import {
   getLessonWithBlocks,
@@ -34,8 +39,18 @@ import {
   extractYouTubeVideoId,
   validateButtonLinkUrl,
 } from '@/lib/course-editor-utils'
+import {
+  parseAndValidateEmbedInput,
+  getEmbedProvider,
+  getSupportedPlatformNames,
+  clampEmbedHeight,
+  MIN_EMBED_HEIGHT_PX,
+  MAX_EMBED_HEIGHT_PX,
+  DEFAULT_TALL_HEIGHT_PX,
+  type EmbedAspectRatio,
+} from '@/lib/embed-providers'
 import { RichTextEditor } from './RichTextEditor'
-import { LessonBlockRenderer } from '@/components/courses/LessonBlockRenderer'
+import { LessonBlockRenderer, EmbedProviderIcon } from '@/components/courses/LessonBlockRenderer'
 import type {
   CourseLesson,
   CourseBlock,
@@ -45,6 +60,8 @@ import type {
   ImageBlockContent,
   VideoBlockContent,
   LinkBlockContent,
+  EmbedBlockContent,
+  CodeBlockContent,
 } from '@/lib/types'
 
 interface LessonContentEditorModalProps {
@@ -83,6 +100,7 @@ export function LessonContentEditorModal({
   const currentLessonIdRef = useRef<string | null>(lessonId)
   const isDirtyRef = useRef(false)
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const blockErrorsRef = useRef<Record<string, string>>({})
   const currentDataRef = useRef<{
     lessonId: string | null
     title: string
@@ -107,6 +125,14 @@ export function LessonContentEditorModal({
     currentDataRef.current.blocks = blocks
   }, [title, summary, blocks])
 
+  const handleSetBlockValidationError = useCallback((blockId: string, error: string | null) => {
+    if (error) {
+      blockErrorsRef.current[blockId] = error
+    } else {
+      delete blockErrorsRef.current[blockId]
+    }
+  }, [])
+
   // ─────────────────────────────────────────────────────────
   // AUTOSAVE & FLUSH LOGIC
   // ─────────────────────────────────────────────────────────
@@ -123,8 +149,9 @@ export function LessonContentEditorModal({
       return
     }
 
-    // Check for any link blocks with invalid schemes before saving
-    for (const b of curBlocks) {
+    // Check for any link or embed blocks with invalid inputs before saving
+    for (let i = 0; i < curBlocks.length; i++) {
+      const b = curBlocks[i]
       if (b.type === 'link') {
         const raw = typeof b.content?.url === 'string' ? b.content.url.trim() : ''
         if (raw) {
@@ -134,6 +161,13 @@ export function LessonContentEditorModal({
             setSaveError(val.error || 'That link isn’t a valid web address')
             return
           }
+        }
+      } else if (b.type === 'embed') {
+        const inlineErr = blockErrorsRef.current[b.id]
+        if (inlineErr) {
+          setSaveState('failed')
+          setSaveError(`Embed block #${i + 1}: ${inlineErr}`)
+          return
         }
       }
     }
@@ -223,6 +257,7 @@ export function LessonContentEditorModal({
   const loadLesson = useCallback(async (idToLoad: string) => {
     setIsLoading(true)
     setSaveError(null)
+    blockErrorsRef.current = {}
 
     try {
       const res = await getLessonWithBlocks(idToLoad)
@@ -304,6 +339,25 @@ export function LessonContentEditorModal({
           description: '',
         } as LinkBlockContent
         break
+      case 'embed':
+        initialContent = {
+          provider: null,
+          embed_url: '',
+          page_url: '',
+          title: '',
+          aspect_ratio: '16:9',
+          height_px: null,
+          caption: '',
+          sharing_checked: false,
+        } as EmbedBlockContent
+        break
+      case 'code':
+        initialContent = {
+          code: '',
+          language: '',
+          caption: '',
+        } as CodeBlockContent
+        break
     }
 
     const newBlock: CourseBlock = {
@@ -372,6 +426,7 @@ export function LessonContentEditorModal({
       return
     }
 
+    delete blockErrorsRef.current[blockId]
     const nextBlocks = blocks.filter((b) => b.id !== blockId).map((b, i) => ({ ...b, position: i + 1 }))
     setBlocks(nextBlocks)
     scheduleAutosave()
@@ -622,6 +677,7 @@ export function LessonContentEditorModal({
                       totalBlocks={blocks.length}
                       onUpdateContent={(content) => handleUpdateBlockContent(block.id, content)}
                       onToggleRequired={(req) => handleToggleBlockRequired(block.id, req)}
+                      onSetValidationError={(err) => handleSetBlockValidationError(block.id, err)}
                       onMove={(dir) => handleMoveBlock(index, dir)}
                       onDuplicate={() => handleDuplicateBlock(block)}
                       onDelete={() => handleDeleteBlock(block.id)}
@@ -636,7 +692,7 @@ export function LessonContentEditorModal({
                   <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 block">
                     + Add New Content Block
                   </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
                     <AddBlockButton
                       icon={<Type className="w-4 h-4 text-amber-600 dark:text-amber-400" />}
                       label="Rich Text"
@@ -661,6 +717,16 @@ export function LessonContentEditorModal({
                       icon={<Link2 className="w-4 h-4 text-purple-600 dark:text-purple-400" />}
                       label="Link Button"
                       onClick={() => handleAddBlock('link')}
+                    />
+                    <AddBlockButton
+                      icon={<Globe className="w-4 h-4 text-teal-600 dark:text-teal-400" />}
+                      label="Embed"
+                      onClick={() => handleAddBlock('embed')}
+                    />
+                    <AddBlockButton
+                      icon={<Code2 className="w-4 h-4 text-stone-600 dark:text-stone-300" />}
+                      label="Code Snippet"
+                      onClick={() => handleAddBlock('code')}
                     />
                   </div>
                 </div>
@@ -697,6 +763,7 @@ interface BlockCardProps {
   totalBlocks: number
   onUpdateContent: (content: Record<string, unknown>) => void
   onToggleRequired: (required: boolean) => void
+  onSetValidationError: (error: string | null) => void
   onMove: (direction: 'up' | 'down') => void
   onDuplicate: () => void
   onDelete: () => void
@@ -710,6 +777,7 @@ function BlockCard({
   totalBlocks,
   onUpdateContent,
   onToggleRequired,
+  onSetValidationError,
   onMove,
   onDuplicate,
   onDelete,
@@ -724,6 +792,8 @@ function BlockCard({
     image: 'Full Width Image',
     video: 'YouTube Video',
     link: 'Link Button',
+    embed: 'Safe Embed',
+    code: 'Code Snippet',
   }
 
   return (
@@ -977,6 +1047,26 @@ function BlockCard({
             onToggleRequired={onToggleRequired}
           />
         )}
+
+        {/* 6. Safe Embed Block */}
+        {block.type === 'embed' && (
+          <EmbedBlockEditor
+            block={block}
+            content={block.content as EmbedBlockContent}
+            required={Boolean(block.required)}
+            onUpdate={onUpdateContent}
+            onToggleRequired={onToggleRequired}
+            onSetValidationError={onSetValidationError}
+          />
+        )}
+
+        {/* 7. Code Snippet Block */}
+        {block.type === 'code' && (
+          <CodeBlockEditor
+            content={block.content as CodeBlockContent}
+            onUpdate={onUpdateContent}
+          />
+        )}
       </div>
     </div>
   )
@@ -1210,6 +1300,433 @@ function LinkBlockEditor({
             </span>
           </div>
         </label>
+      </div>
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────
+// SUBCOMPONENT: SAFE EMBED BLOCK EDITOR
+// ─────────────────────────────────────────────────────────────
+
+const ASPECT_RATIO_OPTIONS: Array<{ value: EmbedAspectRatio; label: string }> = [
+  { value: '16:9', label: '16:9' },
+  { value: '4:3', label: '4:3' },
+  { value: '1:1', label: '1:1' },
+  { value: 'tall', label: 'Tall / document' },
+]
+
+function EmbedBlockEditor({
+  block,
+  content,
+  required,
+  onUpdate,
+  onToggleRequired,
+  onSetValidationError,
+}: {
+  block: CourseBlock
+  content: EmbedBlockContent
+  required: boolean
+  onUpdate: (c: Record<string, unknown>) => void
+  onToggleRequired: (req: boolean) => void
+  onSetValidationError: (error: string | null) => void
+}) {
+  const [rawInput, setRawInput] = useState(content.page_url || content.embed_url || '')
+  const [validationError, setValidationError] = useState<string | null>(null)
+  const [snippetNotice, setSnippetNotice] = useState<string | null>(null)
+  const [heightInput, setHeightInput] = useState<string>(
+    String(content.height_px ?? DEFAULT_TALL_HEIGHT_PX)
+  )
+
+  const detectedProvider = getEmbedProvider(content.provider)
+  const activeAspect: EmbedAspectRatio =
+    content.aspect_ratio || detectedProvider?.defaultAspectRatio || '16:9'
+
+  useEffect(() => {
+    if (content.height_px) {
+      setHeightInput(String(content.height_px))
+    }
+  }, [content.height_px])
+
+  const handleInputChange = (value: string) => {
+    setRawInput(value)
+
+    if (!value.trim()) {
+      setValidationError(null)
+      setSnippetNotice(null)
+      onSetValidationError(null)
+      onUpdate({
+        provider: null,
+        embed_url: '',
+        page_url: '',
+        youtube_video_id: null,
+        youtube_start_seconds: null,
+      })
+      return
+    }
+
+    const parsed = parseAndValidateEmbedInput(value)
+    if (!parsed.valid) {
+      setValidationError(parsed.error)
+      setSnippetNotice(null)
+      onSetValidationError(parsed.error)
+      return
+    }
+
+    setValidationError(null)
+    onSetValidationError(null)
+
+    if (parsed.wasHtmlSnippet) {
+      setSnippetNotice(
+        parsed.strippedSuspiciousMarkup
+          ? 'Scripts, event handlers, and extra HTML were stripped — only the verified https:// embed URL will be stored.'
+          : 'Embed URL extracted safely — raw pasted HTML is never stored or rendered.'
+      )
+    } else {
+      setSnippetNotice(null)
+    }
+
+    // Apply provider's default aspect ratio when switching providers or configuring from empty
+    const providerChanged = content.provider !== parsed.provider.id
+    const nextAspect: EmbedAspectRatio = providerChanged
+      ? parsed.provider.defaultAspectRatio
+      : activeAspect
+    const nextHeight =
+      nextAspect === 'tall'
+        ? clampEmbedHeight(
+            providerChanged ? parsed.provider.defaultHeightPx : content.height_px,
+            parsed.provider.defaultHeightPx ?? DEFAULT_TALL_HEIGHT_PX
+          )
+        : null
+
+    if (nextHeight) {
+      setHeightInput(String(nextHeight))
+    }
+
+    onUpdate({
+      provider: parsed.provider.id,
+      embed_url: parsed.embedUrl,
+      page_url: parsed.pageUrl,
+      aspect_ratio: nextAspect,
+      height_px: nextHeight,
+      youtube_video_id: parsed.youtubeVideoId ?? null,
+      youtube_start_seconds: parsed.youtubeStartSeconds ?? null,
+    })
+  }
+
+  const handleAspectChange = (nextAspect: EmbedAspectRatio) => {
+    if (nextAspect === 'tall') {
+      const nextHeight = clampEmbedHeight(
+        heightInput,
+        detectedProvider?.defaultHeightPx ?? DEFAULT_TALL_HEIGHT_PX
+      )
+      setHeightInput(String(nextHeight))
+      onUpdate({ aspect_ratio: 'tall', height_px: nextHeight })
+    } else {
+      onUpdate({ aspect_ratio: nextAspect, height_px: null })
+    }
+  }
+
+  const handleHeightBlur = () => {
+    const clamped = clampEmbedHeight(
+      heightInput,
+      detectedProvider?.defaultHeightPx ?? DEFAULT_TALL_HEIGHT_PX
+    )
+    setHeightInput(String(clamped))
+    onUpdate({ height_px: clamped })
+  }
+
+  // Construct preview block matching stored shape for shared LessonBlockRenderer
+  const previewBlock: CourseBlock | null =
+    content.provider && content.embed_url
+      ? {
+          ...block,
+          required,
+          content: { ...content },
+        }
+      : null
+
+  return (
+    <div className="space-y-4 min-w-0">
+      {/* URL or Embed Code Input */}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+          <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400">
+            Paste Link or Embed Code <span className="text-red-500">*</span>
+          </label>
+
+          {detectedProvider && !validationError && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70">
+              <EmbedProviderIcon providerId={detectedProvider.id} className="w-3.5 h-3.5" />
+              <span>{detectedProvider.name}</span>
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            </span>
+          )}
+        </div>
+
+        <textarea
+          rows={2}
+          value={rawInput}
+          onChange={(e) => handleInputChange(e.target.value)}
+          placeholder="Paste a Google Drive, Docs, Slides, Sheets, Forms, Canva, Vimeo, Loom, Spotify, Figma, Typeform, or YouTube URL (or provider <iframe> snippet)..."
+          className={`bbcc-input text-xs font-mono resize-y min-h-[60px] ${
+            validationError ? 'border-red-500 focus:border-red-500' : ''
+          }`}
+        />
+
+        {/* Validation Error */}
+        {validationError && (
+          <div className="mt-2 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
+            <span className="leading-relaxed break-words min-w-0">{validationError}</span>
+          </div>
+        )}
+
+        {/* Safe Snippet Extraction Notice */}
+        {snippetNotice && !validationError && (
+          <div className="mt-2 p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 text-xs text-teal-800 dark:text-teal-300 flex items-start gap-2">
+            <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
+            <span className="leading-snug">{snippetNotice}</span>
+          </div>
+        )}
+
+        {/* Per-Provider Help Text or Supported Platforms Hint */}
+        {detectedProvider && !validationError ? (
+          <p className="mt-2 text-xs text-stone-600 dark:text-stone-400 flex items-start gap-1.5">
+            <Info className="w-3.5 h-3.5 shrink-0 mt-0.5 text-stone-400" />
+            <span>{detectedProvider.helpText}</span>
+          </p>
+        ) : (
+          !validationError && (
+            <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
+              Supported platforms: {getSupportedPlatformNames()}. Only secure <code className="font-mono">https://</code> links are allowed; pasted HTML is never stored.
+            </p>
+          )
+        )}
+      </div>
+
+      {/* Google Drive / Docs Sharing Warning + Reminder Checkbox */}
+      {detectedProvider?.requiresPublicSharingWarning && !validationError && (
+        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 space-y-2.5">
+          <div className="flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+            <div className="space-y-0.5">
+              <p className="font-semibold">
+                {detectedProvider.sharingWarningText ||
+                  "Members will need access. Set sharing to 'Anyone with the link'."}
+              </p>
+              <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                If sharing is restricted, members will see Google&apos;s access screen instead of the content.
+              </p>
+            </div>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs font-medium text-amber-950 dark:text-amber-200 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(content.sharing_checked)}
+              onChange={(e) => onUpdate({ sharing_checked: e.target.checked })}
+              className="rounded border-amber-400 dark:border-amber-700 text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+            />
+            <span>I&apos;ve checked sharing (reminder only)</span>
+          </label>
+        </div>
+      )}
+
+      {/* Title & Caption */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+            Title (Optional — also used for screen readers)
+          </label>
+          <input
+            type="text"
+            value={content.title || ''}
+            onChange={(e) => onUpdate({ title: e.target.value })}
+            placeholder="e.g. Week 1 Study Guide or Knowledge Check"
+            className="bbcc-input text-xs"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+            Caption (Optional)
+          </label>
+          <input
+            type="text"
+            value={content.caption || ''}
+            onChange={(e) => onUpdate({ caption: e.target.value })}
+            placeholder="Optional note displayed below the embed..."
+            className="bbcc-input text-xs"
+          />
+        </div>
+      </div>
+
+      {/* Aspect Ratio Presets & Custom Tall Height */}
+      <div className="space-y-2.5">
+        <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400">
+          Size / Aspect Ratio
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          {ASPECT_RATIO_OPTIONS.map((opt) => {
+            const isSelected = activeAspect === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => handleAspectChange(opt.value)}
+                className={`px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold transition cursor-pointer border ${
+                  isSelected
+                    ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                    : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 border-transparent hover:bg-stone-200 dark:hover:bg-stone-700'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
+
+        {activeAspect === 'tall' && (
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
+              Height ({MIN_EMBED_HEIGHT_PX}–{MAX_EMBED_HEIGHT_PX}px):
+            </label>
+            <input
+              type="number"
+              min={MIN_EMBED_HEIGHT_PX}
+              max={MAX_EMBED_HEIGHT_PX}
+              step={20}
+              value={heightInput}
+              onChange={(e) => {
+                setHeightInput(e.target.value)
+                const parsed = parseInt(e.target.value, 10)
+                if (Number.isFinite(parsed) && parsed >= MIN_EMBED_HEIGHT_PX && parsed <= MAX_EMBED_HEIGHT_PX) {
+                  onUpdate({ height_px: parsed })
+                }
+              }}
+              onBlur={handleHeightBlur}
+              className="bbcc-input text-xs w-28"
+            />
+            <div className="flex items-center gap-1.5">
+              {[400, 600, 800].map((px) => (
+                <button
+                  key={px}
+                  type="button"
+                  onClick={() => {
+                    setHeightInput(String(px))
+                    onUpdate({ height_px: px })
+                  }}
+                  className="px-2 py-1 rounded-md text-[11px] font-medium bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700 transition cursor-pointer"
+                >
+                  {px}px
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Required Checkbox with Honest Wording */}
+      <div className="pt-2 border-t border-stone-200 dark:border-stone-800">
+        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={required}
+            onChange={(e) => onToggleRequired(e.target.checked)}
+            className="mt-0.5 rounded border-stone-300 dark:border-stone-700 text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
+          />
+          <div className="text-xs">
+            <span className="font-bold text-stone-900 dark:text-stone-100 block">
+              Required before completing this lesson
+            </span>
+            <span className="text-stone-500 dark:text-stone-400 block mt-0.5">
+              Member must confirm they&apos;ve done this by tapping &quot;I&apos;ve done this&quot; (not verified by the app). Useful for embedded quizzes or forms.
+            </span>
+          </div>
+        </label>
+      </div>
+
+      {/* Live Inline Preview rendered by the SAME shared LessonBlockRenderer */}
+      {previewBlock && !validationError && (
+        <div className="pt-3 border-t border-stone-200 dark:border-stone-800 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
+              Live Preview (Shared Member Renderer)
+            </span>
+            <span className="text-[11px] text-stone-400 dark:text-stone-500 font-mono truncate max-w-full">
+              {content.embed_url}
+            </span>
+          </div>
+          <div className="p-3 sm:p-4 rounded-xl border border-stone-200 dark:border-stone-800 bg-[var(--bg-canvas)] min-w-0">
+            <LessonBlockRenderer
+              blocks={[previewBlock]}
+              isMemberView={false}
+              autoLoadEmbeds={true}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────
+// SUBCOMPONENT: CODE SNIPPET BLOCK EDITOR (Plain text only)
+// ─────────────────────────────────────────────────────────────
+
+function CodeBlockEditor({
+  content,
+  onUpdate,
+}: {
+  content: CodeBlockContent
+  onUpdate: (c: Record<string, unknown>) => void
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+            Language Label (Optional)
+          </label>
+          <input
+            type="text"
+            value={content.language || ''}
+            onChange={(e) => onUpdate({ language: e.target.value })}
+            placeholder="e.g. Plain Text, SQL, JavaScript, HTML"
+            className="bbcc-input text-xs"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1">
+            Caption (Optional)
+          </label>
+          <input
+            type="text"
+            value={content.caption || ''}
+            onChange={(e) => onUpdate({ caption: e.target.value })}
+            placeholder="Optional description below the snippet..."
+            className="bbcc-input text-xs"
+          />
+        </div>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400 mb-1.5">
+          Code / Formatted Text
+        </label>
+        <textarea
+          rows={6}
+          spellCheck={false}
+          value={content.code || ''}
+          onChange={(e) => onUpdate({ code: e.target.value })}
+          placeholder="Paste or type formatted text or code here..."
+          className="bbcc-input text-xs font-mono leading-relaxed whitespace-pre overflow-x-auto"
+        />
+        <p className="mt-1.5 text-[11px] text-stone-500 dark:text-stone-400">
+          Displayed strictly as escaped plain text with a copy button — never executed.
+        </p>
       </div>
     </div>
   )

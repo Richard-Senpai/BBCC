@@ -24,6 +24,7 @@ import type {
   CourseProgressSummary,
 } from '@/lib/types'
 import { sanitizeHtml } from '@/lib/sanitize'
+import { validateAndNormalizeEmbedContent } from '@/lib/embed-providers'
 
 function checkDateOverlap(
   startA: string,
@@ -1253,13 +1254,107 @@ export async function saveLessonContent(params: {
       return { success: false, error: 'Lesson title cannot be empty.' }
     }
 
+    const ALLOWED_BLOCK_TYPES = new Set<CourseBlockType>([
+      'rich_text',
+      'image_text',
+      'image',
+      'video',
+      'link',
+      'embed',
+      'code',
+    ])
+
+    // 0. Validate & prepare all blocks BEFORE mutating the database
+    const preparedBlocks: Array<{
+      id: string
+      lesson_id: string
+      position: number
+      type: CourseBlockType
+      content: Record<string, unknown>
+      required: boolean
+      updated_at: string
+    }> = []
+
+    const nowIso = new Date().toISOString()
+
+    for (let index = 0; index < blocks.length; index++) {
+      const b = blocks[index]
+      if (!ALLOWED_BLOCK_TYPES.has(b.type)) {
+        return {
+          success: false,
+          error: `Unsupported block type "${String(b.type)}" at block #${index + 1}.`,
+        }
+      }
+
+      let blockContent: Record<string, unknown> = { ...(b.content || {}) }
+
+      if (b.type === 'rich_text' && typeof blockContent.html === 'string') {
+        blockContent.html = sanitizeHtml(blockContent.html)
+      } else if (b.type === 'image_text' && typeof blockContent.html === 'string') {
+        blockContent.html = sanitizeHtml(blockContent.html)
+      } else if (b.type === 'link') {
+        const rawUrl = typeof blockContent.url === 'string' ? blockContent.url.trim() : ''
+        if (rawUrl) {
+          const lower = rawUrl.toLowerCase()
+          if (
+            lower.startsWith('javascript:') ||
+            lower.startsWith('data:') ||
+            lower.startsWith('vbscript:') ||
+            lower.startsWith('file:')
+          ) {
+            return {
+              success: false,
+              error: `Block #${index + 1}: Invalid link scheme. Only web addresses (http:// or https://) are allowed.`,
+            }
+          }
+          blockContent.url = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`
+        } else {
+          blockContent.url = ''
+        }
+      } else if (b.type === 'embed') {
+        // Server-side allowlist validation: strips raw HTML and rejects unsupported hosts/schemes
+        const embedCheck = validateAndNormalizeEmbedContent(blockContent)
+        if (!embedCheck.valid) {
+          return {
+            success: false,
+            error: `Embed block #${index + 1}: ${embedCheck.error}`,
+          }
+        }
+        blockContent = { ...embedCheck.content }
+      } else if (b.type === 'code') {
+        const rawCode = typeof blockContent.code === 'string' ? blockContent.code : ''
+        const rawLang =
+          typeof blockContent.language === 'string' ? blockContent.language.trim().slice(0, 40) : ''
+        const rawCaption =
+          typeof blockContent.caption === 'string' ? blockContent.caption.trim().slice(0, 300) : ''
+        blockContent = {
+          code: rawCode.slice(0, 50000),
+          language: rawLang || null,
+          caption: rawCaption || null,
+        }
+      }
+
+      // Guarantee an assigned UUID for every block so PostgREST never inserts id: NULL
+      const blockId = b.id && !b.id.startsWith('temp_') ? b.id : randomUUID()
+
+      preparedBlocks.push({
+        id: blockId,
+        lesson_id: lessonId,
+        position: index + 1,
+        type: b.type,
+        content: blockContent,
+        required: b.type === 'link' || b.type === 'embed' ? Boolean(b.required) : false,
+        updated_at: nowIso,
+      })
+    }
+
     // 1. Update lesson metadata
     const { error: lessonUpdErr } = await supabase
       .from('course_lessons')
       .update({
         title: title.trim(),
         summary: summary !== undefined ? (summary?.trim() || null) : undefined,
-        updated_at: new Date().toISOString(),
+        updated_at: nowIso,
       })
       .eq('id', lessonId)
 
@@ -1329,59 +1424,7 @@ export async function saveLessonContent(params: {
       }
     }
 
-    // 4. Sanitize and prepare blocks to save
-    for (const b of blocks) {
-      if (b.type === 'link') {
-        const rawUrl = typeof b.content?.url === 'string' ? b.content.url.trim() : ''
-        if (rawUrl) {
-          const lower = rawUrl.toLowerCase()
-          if (
-            lower.startsWith('javascript:') ||
-            lower.startsWith('data:') ||
-            lower.startsWith('vbscript:') ||
-            lower.startsWith('file:')
-          ) {
-            return {
-              success: false,
-              error: 'Invalid link scheme. Only web addresses (http:// or https://) are allowed.',
-            }
-          }
-        }
-      }
-    }
-
-    const preparedBlocks = blocks.map((b, index) => {
-      const blockContent = { ...(b.content || {}) }
-
-      // Sanitize rich text HTML
-      if (b.type === 'rich_text' && typeof blockContent.html === 'string') {
-        blockContent.html = sanitizeHtml(blockContent.html)
-      } else if (b.type === 'image_text' && typeof blockContent.html === 'string') {
-        blockContent.html = sanitizeHtml(blockContent.html)
-      } else if (b.type === 'link' && typeof blockContent.url === 'string') {
-        const trimmed = blockContent.url.trim()
-        if (trimmed) {
-          blockContent.url = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-        } else {
-          blockContent.url = ''
-        }
-      }
-
-      // Guarantee an assigned UUID for every block so PostgREST never inserts id: NULL
-      const blockId = b.id && !b.id.startsWith('temp_') ? b.id : randomUUID()
-
-      return {
-        id: blockId,
-        lesson_id: lessonId,
-        position: index + 1,
-        type: b.type,
-        content: blockContent,
-        required: b.type === 'link' ? Boolean(b.required) : false,
-        updated_at: new Date().toISOString(),
-      }
-    })
-
-    // Upsert blocks
+    // 4. Upsert validated blocks
     if (preparedBlocks.length > 0) {
       const { error: upsertErr } = await supabase
         .from('course_blocks')
