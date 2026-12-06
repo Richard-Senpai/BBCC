@@ -106,6 +106,7 @@ export async function updateNotificationPreferences(prefs: {
   new_day_enabled?: boolean
   announcements_enabled?: boolean
   chat_enabled?: boolean
+  reminders_enabled?: boolean
 }): Promise<{ success: boolean; error?: string }> {
   try {
     const supabase = await createClient()
@@ -123,10 +124,12 @@ export async function updateNotificationPreferences(prefs: {
       new_day_enabled?: boolean
       announcements_enabled?: boolean
       chat_enabled?: boolean
+      reminders_enabled?: boolean
     } = {}
     if (typeof prefs.new_day_enabled === 'boolean') updates.new_day_enabled = prefs.new_day_enabled
     if (typeof prefs.announcements_enabled === 'boolean') updates.announcements_enabled = prefs.announcements_enabled
     if (typeof prefs.chat_enabled === 'boolean') updates.chat_enabled = prefs.chat_enabled
+    if (typeof prefs.reminders_enabled === 'boolean') updates.reminders_enabled = prefs.reminders_enabled
 
     const { error } = await supabase
       .from('profiles')

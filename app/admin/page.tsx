@@ -245,13 +245,13 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
+          <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
             <Link
-              href="/admin/analytics"
+              href={targetChallengeId ? `/admin/analytics?challenge=${targetChallengeId}` : '/admin/analytics'}
               className="text-xs font-medium text-[var(--text-ink)] bg-[var(--bg-surface)] border border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)] px-3 py-1.5 rounded-lg shadow-xs transition flex items-center gap-1.5 cursor-pointer"
             >
-              <BarChart3 size={13} strokeWidth={1.75} />
-              <span>Export Analytics</span>
+              <BarChart3 size={13} strokeWidth={1.75} className="text-[var(--flame-accent)]" />
+              <span>Accountability &amp; Reminders</span>
             </Link>
             {pendingMembers.length > 0 && (
               <a
@@ -524,6 +524,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
           <MemberRosterTable
             members={rosterItems}
             durationDays={durationDays}
+            challengeId={targetChallengeId}
           />
         </div>
       </div>

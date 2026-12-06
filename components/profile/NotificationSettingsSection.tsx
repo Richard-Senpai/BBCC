@@ -34,6 +34,7 @@ interface NotificationSettingsSectionProps {
     new_day_enabled: boolean
     announcements_enabled: boolean
     chat_enabled: boolean
+    reminders_enabled: boolean
   }
 }
 
@@ -50,6 +51,7 @@ export default function NotificationSettingsSection({
     new_day_enabled: initialPrefs?.new_day_enabled ?? true,
     announcements_enabled: initialPrefs?.announcements_enabled ?? true,
     chat_enabled: initialPrefs?.chat_enabled ?? false,
+    reminders_enabled: initialPrefs?.reminders_enabled ?? true,
   })
 
   const [loading, setLoading] = useState(false)
@@ -104,10 +106,11 @@ export default function NotificationSettingsSection({
         throw new Error(saveRes.error || 'Failed to save subscription to database.')
       }
 
-      // Default category preferences: new_day: true, announcements: true, chat: false
+      // Default category preferences: new_day: true, announcements: true, reminders: true, chat: false
       await updateNotificationPreferences({
         new_day_enabled: true,
         announcements_enabled: true,
+        reminders_enabled: true,
         chat_enabled: false,
       })
 
@@ -117,6 +120,7 @@ export default function NotificationSettingsSection({
         ...p,
         new_day_enabled: true,
         announcements_enabled: true,
+        reminders_enabled: true,
         chat_enabled: false,
       }))
 
@@ -163,7 +167,9 @@ export default function NotificationSettingsSection({
     }
   }
 
-  async function handleToggleCategory(category: 'new_day_enabled' | 'announcements_enabled' | 'chat_enabled') {
+  async function handleToggleCategory(
+    category: 'new_day_enabled' | 'announcements_enabled' | 'chat_enabled' | 'reminders_enabled'
+  ) {
     const nextVal = !prefs[category]
     setPrefs((prev) => ({ ...prev, [category]: nextVal }))
 
@@ -174,7 +180,7 @@ export default function NotificationSettingsSection({
         setPrefs((prev) => ({ ...prev, [category]: !nextVal }))
         setFeedback({ type: 'error', message: res.error || 'Failed to update category.' })
       }
-    } catch (err) {
+    } catch {
       setPrefs((prev) => ({ ...prev, [category]: !nextVal }))
       setFeedback({ type: 'error', message: 'Failed to save preference.' })
     }
@@ -388,7 +394,35 @@ export default function NotificationSettingsSection({
               </button>
             </div>
 
-            {/* Category 3: BBCC CHAT messages (default OFF) */}
+            {/* Category 3: Reminders (default ON) */}
+            <div className="py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--text-ink)]">
+                  Reminders
+                </p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Gentle nudges to finish today&apos;s activities or pick up your course (max 1 per day, none during 9 PM–7 AM quiet hours).
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={prefs.reminders_enabled}
+                onClick={() => handleToggleCategory('reminders_enabled')}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  prefs.reminders_enabled ? 'bg-[var(--flame-accent)]' : 'bg-[var(--bg-subtle)] border-[var(--border-hairline)]'
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs ring-0 transition duration-200 ease-in-out ${
+                    prefs.reminders_enabled ? 'translate-x-4' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Category 4: BBCC CHAT messages (default OFF) */}
             <div className="py-2.5 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">

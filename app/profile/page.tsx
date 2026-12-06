@@ -166,6 +166,7 @@ export default async function ProfilePage() {
               new_day_enabled: profile.new_day_enabled ?? true,
               announcements_enabled: profile.announcements_enabled ?? true,
               chat_enabled: profile.chat_enabled ?? false,
+              reminders_enabled: profile.reminders_enabled ?? true,
             }}
           />
         </section>

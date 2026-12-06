@@ -493,6 +493,11 @@ export async function updateChallenge(
     accessEndDate?: string
     accessDays?: number
     isPublished?: boolean
+    remindersEnabled?: boolean
+    reminderTime?: string
+    inactivityDays?: number
+    maxNudges?: number
+    expiryWarningDays?: number[]
   }
 ): Promise<{ success: boolean; error?: string }> {
   try {
@@ -501,6 +506,50 @@ export async function updateChallenge(
     const timezone = params.timezone?.trim() || 'Africa/Lagos'
 
     if (!name) return { success: false, error: 'Challenge name cannot be empty.' }
+
+    // Validate reminder fields if provided
+    const reminderUpdates: {
+      reminders_enabled?: boolean
+      reminder_time?: string
+      inactivity_days?: number
+      max_nudges?: number
+      expiry_warning_days?: number[]
+    } = {}
+
+    if (typeof params.remindersEnabled === 'boolean') {
+      reminderUpdates.reminders_enabled = params.remindersEnabled
+    }
+    if (params.reminderTime !== undefined) {
+      const cleanTime = params.reminderTime.trim()
+      if (!/^\d{2}:\d{2}(:\d{2})?$/.test(cleanTime)) {
+        return { success: false, error: 'Reminder time must be a valid HH:MM time.' }
+      }
+      reminderUpdates.reminder_time = cleanTime.slice(0, 5)
+    }
+    if (params.inactivityDays !== undefined) {
+      const n = Number(params.inactivityDays)
+      if (!Number.isInteger(n) || n < 1 || n > 60) {
+        return { success: false, error: 'Inactivity threshold must be between 1 and 60 days.' }
+      }
+      reminderUpdates.inactivity_days = n
+    }
+    if (params.maxNudges !== undefined) {
+      const n = Number(params.maxNudges)
+      if (!Number.isInteger(n) || n < 1 || n > 20) {
+        return { success: false, error: 'Max nudges must be between 1 and 20.' }
+      }
+      reminderUpdates.max_nudges = n
+    }
+    if (params.expiryWarningDays !== undefined) {
+      const cleaned = Array.from(
+        new Set(
+          params.expiryWarningDays
+            .map((d) => Number(d))
+            .filter((d) => Number.isInteger(d) && d >= 1 && d <= 90)
+        )
+      ).sort((a, b) => b - a)
+      reminderUpdates.expiry_warning_days = cleaned.length > 0 ? cleaned : [7, 2]
+    }
 
     // Fetch existing challenge
     const { data: existingChallenge } = await supabase
@@ -535,16 +584,7 @@ export async function updateChallenge(
         }
       }
 
-      const updatePayload: {
-        name: string
-        timezone: string
-        enrollment_mode: EnrollmentMode
-        description?: string | null
-        access_mode?: CourseAccessMode | null
-        access_end_date?: string | null
-        access_days?: number | null
-        is_published?: boolean
-      } = {
+      const updatePayload = {
         name,
         timezone,
         enrollment_mode: targetMode,
@@ -553,6 +593,7 @@ export async function updateChallenge(
         access_days: accessDays,
         ...(params.description !== undefined ? { description: params.description?.trim() || null } : {}),
         ...(params.isPublished !== undefined ? { is_published: params.isPublished } : {}),
+        ...reminderUpdates,
       }
 
       const { error: updErr } = await supabase
@@ -565,6 +606,7 @@ export async function updateChallenge(
       }
 
       revalidatePath('/admin')
+      revalidatePath('/admin/analytics')
       return { success: true }
     }
 
@@ -589,11 +631,6 @@ export async function updateChallenge(
     if (otherChallenges && otherChallenges.length > 0) {
       for (const oc of otherChallenges) {
         if (oc.start_date && oc.duration_days && checkDateOverlap(startDate, durationDays, oc.start_date, oc.duration_days)) {
-          const ocEndDate = new Date(
-            new Date(oc.start_date + 'T00:00:00Z').getTime() + (oc.duration_days - 1) * 86400000
-          )
-            .toISOString()
-            .split('T')[0]
           return {
             success: false,
             error: `Challenge dates overlap with existing challenge "${oc.name}" (${oc.start_date} to ${ecEndDate(oc.start_date, oc.duration_days)}). Daily challenges cannot overlap in dates.`,
@@ -663,18 +700,13 @@ export async function updateChallenge(
       }
     }
 
-    const updatePayload: {
-      name: string
-      duration_days: number
-      start_date: string
-      timezone: string
-      enrollment_mode?: EnrollmentMode
-    } = {
+    const updatePayload = {
       name,
       duration_days: durationDays,
       start_date: startDate,
       timezone,
       ...(params.enrollmentMode ? { enrollment_mode: params.enrollmentMode } : {}),
+      ...reminderUpdates,
     }
 
     const { error: updErr } = await supabase

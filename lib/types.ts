@@ -16,6 +16,7 @@ export type Profile = {
   new_day_enabled?: boolean
   announcements_enabled?: boolean
   chat_enabled?: boolean
+  reminders_enabled?: boolean
   created_at: string
 }
 
@@ -88,6 +89,11 @@ export type Challenge = {
   access_days?: number | null
   last_notified_challenge_day?: number
   share_code?: string | null
+  reminders_enabled?: boolean
+  reminder_time?: string | null
+  inactivity_days?: number | null
+  max_nudges?: number | null
+  expiry_warning_days?: number[] | null
   created_at: string
 }
 
@@ -361,7 +367,158 @@ export type PushSubscriptionRecord = {
   created_at: string
 }
 
-export type PushCategory = 'new_day' | 'announcements' | 'chat'
+export type PushCategory = 'new_day' | 'announcements' | 'chat' | 'reminders'
+
+export type ReminderKind = 'daily_evening' | 'course_stalled' | 'course_expiring' | 'manual'
+
+export type ReminderLogRecord = {
+  id: string
+  user_id: string
+  challenge_id: string
+  kind: ReminderKind
+  sent_at: string
+  local_date: string
+  nudge_number?: number | null
+  expiry_days_left?: number | null
+  sent_by?: string | null
+  message_preview?: string | null
+}
+
+export type ReminderRunRecord = {
+  id: string
+  ran_at: string
+  processed_count: number
+  sent_count: number
+  skipped_count: number
+  deferred_quiet_hours: boolean
+  summary?: string | null
+}
+
+export type ReminderStats = {
+  sent_last_7_days: number
+  manual_last_7_days: number
+  last_run_at: string | null
+  last_run_sent: number
+  last_run_deferred_quiet_hours: boolean
+  last_run_summary: string | null
+}
+
+export type AccountabilityNote = {
+  id: string
+  challenge_id: string
+  user_id: string
+  note: string
+  created_by: string | null
+  created_at: string
+  author_name?: string | null
+}
+
+export type AccountabilitySummary = {
+  challenge_id: string
+  challenge_name: string
+  challenge_type: 'daily' | 'course'
+  challenge_status?: string
+  is_published?: boolean
+  current_day?: number
+  duration_days?: number
+  total_lessons?: number
+  enrolled: number
+  active_recent: number
+  behind_or_stalled: number
+  behind?: number
+  inactive?: number
+  on_track?: number
+  in_progress?: number
+  not_started: number
+  completed: number
+  access_ended?: number
+  reachable_by_push: number
+  reminders_sent_7d: number
+  last_reminder_run_at: string | null
+  last_reminder_run_summary: string | null
+}
+
+export type AccountabilityMemberRow = {
+  user_id: string
+  full_name: string
+  email: string
+  avatar_url: string | null
+  display_tag: string | null
+  fellowship_unit: string
+  status: string
+  // Daily fields
+  today_done?: number
+  today_total?: number
+  current_streak?: number
+  longest_run?: number
+  days_completed?: number
+  days_missed?: number
+  total_activities_completed?: number
+  days_since_active?: number | null
+  // Course fields
+  lessons_completed?: number
+  total_lessons?: number
+  started_at?: string | null
+  access_expires_at?: string | null
+  is_access_expired?: boolean
+  days_until_expiry?: number | null
+  current_lesson_id?: string | null
+  current_lesson_position?: number | null
+  current_lesson_title?: string | null
+  completed_at?: string | null
+  // Shared fields
+  last_active_at: string | null
+  has_push_subscription: boolean
+  reminders_enabled: boolean
+  last_followed_up_at: string | null
+  latest_note: string | null
+  notes_count: number
+  last_reminded_at: string | null
+  last_manual_reminded_at: string | null
+  reminded_today: boolean
+}
+
+export type AccountabilityMembersPage = {
+  challenge_type: 'daily' | 'course'
+  total_count: number
+  page: number
+  page_size: number
+  rows: AccountabilityMemberRow[]
+}
+
+export type AccountabilityGridData = {
+  max_day: number
+  days: Array<{ day_number: number; title: string }>
+  members: Array<{
+    user_id: string
+    full_name: string
+    status: string
+    cells: Record<string, 'done' | 'partial' | 'missed'>
+  }>
+}
+
+export type CourseLessonFunnelData = {
+  enrolled: number
+  started: number
+  lessons: Array<{
+    lesson_id: string
+    position: number
+    title: string
+    reached_count: number
+    completed_count: number
+  }>
+}
+
+export type ManualReminderPreview = {
+  totalTargeted: number
+  willReceive: number
+  skippedNoPush: number
+  skippedRemindersOff: number
+  skippedCooldown24h: number
+  skippedDailyCap: number
+  skippedIneligible: number
+  eligibleUserIds: string[]
+}
 
 export type PushPayload = {
   title: string
@@ -522,6 +679,7 @@ export type Database = {
           new_day_enabled?: boolean
           announcements_enabled?: boolean
           chat_enabled?: boolean
+          reminders_enabled?: boolean
           created_at?: string
         }
         Update: {
@@ -539,6 +697,7 @@ export type Database = {
           new_day_enabled?: boolean
           announcements_enabled?: boolean
           chat_enabled?: boolean
+          reminders_enabled?: boolean
           created_at?: string
         }
         Relationships: []
@@ -581,6 +740,11 @@ export type Database = {
           last_notified_challenge_day?: number
           created_at?: string
           share_code?: string | null
+          reminders_enabled?: boolean
+          reminder_time?: string | null
+          inactivity_days?: number | null
+          max_nudges?: number | null
+          expiry_warning_days?: number[] | null
         }
         Update: {
           id?: string
@@ -598,6 +762,11 @@ export type Database = {
           last_notified_challenge_day?: number
           created_at?: string
           share_code?: string | null
+          reminders_enabled?: boolean
+          reminder_time?: string | null
+          inactivity_days?: number | null
+          max_nudges?: number | null
+          expiry_warning_days?: number[] | null
         }
         Relationships: []
 
@@ -966,6 +1135,76 @@ export type Database = {
           }
         ]
       }
+      reminder_log: {
+        Row: ReminderLogRecord
+        Insert: {
+          id?: string
+          user_id: string
+          challenge_id: string
+          kind: ReminderKind
+          sent_at?: string
+          local_date: string
+          nudge_number?: number | null
+          expiry_days_left?: number | null
+          sent_by?: string | null
+          message_preview?: string | null
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          challenge_id?: string
+          kind?: ReminderKind
+          sent_at?: string
+          local_date?: string
+          nudge_number?: number | null
+          expiry_days_left?: number | null
+          sent_by?: string | null
+          message_preview?: string | null
+        }
+        Relationships: []
+      }
+      reminder_runs: {
+        Row: ReminderRunRecord
+        Insert: {
+          id?: string
+          ran_at?: string
+          processed_count?: number
+          sent_count?: number
+          skipped_count?: number
+          deferred_quiet_hours?: boolean
+          summary?: string | null
+        }
+        Update: {
+          id?: string
+          ran_at?: string
+          processed_count?: number
+          sent_count?: number
+          skipped_count?: number
+          deferred_quiet_hours?: boolean
+          summary?: string | null
+        }
+        Relationships: []
+      }
+      accountability_notes: {
+        Row: AccountabilityNote
+        Insert: {
+          id?: string
+          challenge_id: string
+          user_id: string
+          note: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          challenge_id?: string
+          user_id?: string
+          note?: string
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {
@@ -1047,6 +1286,63 @@ export type Database = {
       reset_challenge_share_code: {
         Args: { target_challenge_id: string }
         Returns: string
+      }
+      admin_get_accountability_summary: {
+        Args: { p_challenge_id: string }
+        Returns: AccountabilitySummary
+      }
+      admin_get_accountability_members: {
+        Args: {
+          p_challenge_id: string
+          p_status?: string
+          p_search?: string
+          p_sort?: string
+          p_page?: number
+          p_page_size?: number
+        }
+        Returns: AccountabilityMembersPage
+      }
+      admin_get_daily_accountability_grid: {
+        Args: { p_challenge_id: string; p_user_ids?: string[] | null }
+        Returns: AccountabilityGridData
+      }
+      admin_get_course_lesson_funnel: {
+        Args: { p_challenge_id: string }
+        Returns: CourseLessonFunnelData
+      }
+      admin_get_member_progress_detail: {
+        Args: { p_challenge_id: string; p_user_id: string }
+        Returns: Record<string, unknown>
+      }
+      admin_get_accountability_export: {
+        Args: { p_challenge_id: string; p_status?: string; p_search?: string }
+        Returns: { challenge_type: 'daily' | 'course'; rows: Record<string, unknown>[] }
+      }
+      admin_get_reminder_stats: {
+        Args: { p_challenge_id: string }
+        Returns: ReminderStats
+      }
+      service_get_due_reminders: {
+        Args: { p_now?: string; p_batch_limit?: number }
+        Returns: Array<{
+          user_id: string
+          challenge_id: string
+          challenge_name: string
+          challenge_type: 'daily' | 'course'
+          kind: 'daily_evening' | 'course_stalled' | 'course_expiring'
+          priority: number
+          local_date: string
+          current_day: number
+          remaining_activities: number
+          current_streak: number
+          lessons_completed: number
+          total_lessons: number
+          current_lesson_id: string | null
+          current_lesson_position: number | null
+          current_lesson_title: string | null
+          days_until_expiry: number | null
+          next_nudge_number: number | null
+        }>
       }
     }
 

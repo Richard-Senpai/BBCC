@@ -19,11 +19,18 @@ import {
   Link2,
   RotateCcw,
   Loader2,
+  Bell,
+  BellRing,
 } from 'lucide-react'
 import ShareButton from '@/components/ShareButton'
 import { getShareUrl } from '@/lib/share-utils'
 import { updateChallenge, seedChallengeDays, resetChallengeShareCode } from '@/lib/actions/admin'
-import type { ChallengeWithStats, CourseAccessMode, EnrollmentMode } from '@/lib/types'
+import { getChallengeReminderStats } from '@/lib/actions/accountability'
+import {
+  ACCOUNTABILITY_CONFIG,
+  describeReminderRules,
+} from '@/lib/accountability-config'
+import type { ChallengeWithStats, CourseAccessMode, EnrollmentMode, ReminderStats } from '@/lib/types'
 
 
 interface ScheduleSettingsCardProps {
@@ -70,6 +77,27 @@ export default function ScheduleSettingsCard({
   const [accessDays, setAccessDays] = useState<number>(challenge?.access_days ?? 30)
   const [isPublished, setIsPublished] = useState<boolean>(Boolean(challenge?.is_published))
 
+  // Reminder Settings State
+  const [remindersEnabled, setRemindersEnabled] = useState<boolean>(
+    challenge?.reminders_enabled ?? true
+  )
+  const [reminderTime, setReminderTime] = useState<string>(
+    (challenge?.reminder_time || ACCOUNTABILITY_CONFIG.DEFAULT_REMINDER_TIME).slice(0, 5)
+  )
+  const [inactivityDays, setInactivityDays] = useState<number>(
+    challenge?.inactivity_days ?? ACCOUNTABILITY_CONFIG.DEFAULT_COURSE_INACTIVITY_DAYS
+  )
+  const [maxNudges, setMaxNudges] = useState<number>(
+    challenge?.max_nudges ?? ACCOUNTABILITY_CONFIG.DEFAULT_MAX_NUDGES
+  )
+  const [expiryWarningInput, setExpiryWarningInput] = useState<string>(
+    (challenge?.expiry_warning_days && challenge.expiry_warning_days.length > 0
+      ? challenge.expiry_warning_days
+      : [...ACCOUNTABILITY_CONFIG.DEFAULT_EXPIRY_WARNING_DAYS]
+    ).join(', ')
+  )
+  const [reminderStats, setReminderStats] = useState<ReminderStats | null>(null)
+
   // Share link reset state
   const [isResettingLink, setIsResettingLink] = useState(false)
   const [confirmResetLink, setConfirmResetLink] = useState(false)
@@ -77,7 +105,6 @@ export default function ScheduleSettingsCard({
   const [msg, setMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [isPending, startTransition] = useTransition()
   const [isSeeding, startSeedTransition] = useTransition()
-
 
   // Keep state in sync whenever selected challenge changes
   useEffect(() => {
@@ -93,9 +120,51 @@ export default function ScheduleSettingsCard({
       setAccessEndDate(challenge.access_end_date ?? '')
       setAccessDays(challenge.access_days ?? 30)
       setIsPublished(Boolean(challenge.is_published))
+
+      setRemindersEnabled(challenge.reminders_enabled ?? true)
+      setReminderTime(
+        (challenge.reminder_time || ACCOUNTABILITY_CONFIG.DEFAULT_REMINDER_TIME).slice(0, 5)
+      )
+      setInactivityDays(
+        challenge.inactivity_days ?? ACCOUNTABILITY_CONFIG.DEFAULT_COURSE_INACTIVITY_DAYS
+      )
+      setMaxNudges(challenge.max_nudges ?? ACCOUNTABILITY_CONFIG.DEFAULT_MAX_NUDGES)
+      setExpiryWarningInput(
+        (challenge.expiry_warning_days && challenge.expiry_warning_days.length > 0
+          ? challenge.expiry_warning_days
+          : [...ACCOUNTABILITY_CONFIG.DEFAULT_EXPIRY_WARNING_DAYS]
+        ).join(', ')
+      )
       setMsg(null)
+
+      // Fetch reminder 7-day stats & last run info
+      let cancelled = false
+      getChallengeReminderStats(challenge.id)
+        .then((res) => {
+          if (!cancelled && res.success && res.data) {
+            setReminderStats(res.data)
+          } else if (!cancelled) {
+            setReminderStats(null)
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setReminderStats(null)
+        })
+      return () => {
+        cancelled = true
+      }
     }
-  }, [challenge?.id, challenge?.name, challenge?.start_date, challenge?.duration_days, challenge?.is_published])
+  }, [
+    challenge?.id,
+    challenge?.name,
+    challenge?.start_date,
+    challenge?.duration_days,
+    challenge?.is_published,
+    challenge?.reminders_enabled,
+    challenge?.reminder_time,
+    challenge?.inactivity_days,
+    challenge?.max_nudges,
+  ])
 
   if (!challenge) {
     return (
@@ -104,6 +173,15 @@ export default function ScheduleSettingsCard({
       </section>
     )
   }
+
+  const parsedExpiryWarningDays = Array.from(
+    new Set(
+      expiryWarningInput
+        .split(/[,\s]+/)
+        .map((s) => parseInt(s.trim(), 10))
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 90)
+    )
+  ).sort((a, b) => b - a)
 
   const initialDuration = challenge.duration_days ?? 40
   const initialName = challenge.name ?? 'Overcomer'
@@ -144,6 +222,13 @@ export default function ScheduleSettingsCard({
             isPublished,
             enrollmentMode,
             timezone,
+            remindersEnabled,
+            inactivityDays,
+            maxNudges,
+            expiryWarningDays:
+              parsedExpiryWarningDays.length > 0
+                ? parsedExpiryWarningDays
+                : [...ACCOUNTABILITY_CONFIG.DEFAULT_EXPIRY_WARNING_DAYS],
           })
           if (!res.success) {
             setMsg({ type: 'error', text: res.error || 'Update failed' })
@@ -204,6 +289,8 @@ export default function ScheduleSettingsCard({
           startDate: startDate || undefined,
           timezone,
           enrollmentMode,
+          remindersEnabled,
+          reminderTime,
         })
         if (!res.success) {
           setMsg({ type: 'error', text: res.error || 'Update failed' })
@@ -559,6 +646,154 @@ export default function ScheduleSettingsCard({
             </div>
           </div>
         )}
+
+        {/* ── Automatic Reminders Configuration ─────────────────── */}
+        <div className="p-4 bg-[var(--bg-subtle)] rounded-xl border border-[var(--border-hairline)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BellRing size={14} className="text-[var(--flame-accent)] shrink-0" />
+              <span className="text-xs font-semibold text-[var(--text-ink)]">
+                Automatic Reminders
+              </span>
+            </div>
+
+            <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+              <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                {remindersEnabled ? 'Enabled' : 'Paused'}
+              </span>
+              <input
+                type="checkbox"
+                checked={remindersEnabled}
+                onChange={(e) => setRemindersEnabled(e.target.checked)}
+                className="rounded border-[var(--border-subtle)] text-[var(--flame-accent)] focus:ring-[var(--flame-accent)] w-4 h-4 cursor-pointer"
+              />
+            </label>
+          </div>
+
+          {remindersEnabled && (
+            isCourse ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-ink)] mb-1">
+                    Stalled Threshold (Days)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={60}
+                    value={inactivityDays}
+                    onChange={(e) =>
+                      setInactivityDays(Math.max(1, Math.min(60, parseInt(e.target.value, 10) || 3)))
+                    }
+                    className="w-full px-3 py-1.5 text-xs font-medium bg-[var(--bg-surface)] text-[var(--text-ink)] border border-[var(--border-hairline)] rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--flame-accent)]"
+                  />
+                  <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                    Nudge after N days without progress
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-ink)] mb-1">
+                    Max Unanswered Nudges
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={maxNudges}
+                    onChange={(e) =>
+                      setMaxNudges(Math.max(1, Math.min(20, parseInt(e.target.value, 10) || 3)))
+                    }
+                    className="w-full px-3 py-1.5 text-xs font-medium bg-[var(--bg-surface)] text-[var(--text-ink)] border border-[var(--border-hairline)] rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--flame-accent)]"
+                  />
+                  <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                    Resets automatically on progress
+                  </p>
+                </div>
+
+                {(accessMode === 'fixed_end' || accessMode === 'per_member_days') && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-[var(--text-ink)] mb-1">
+                      Expiry Warning Days
+                    </label>
+                    <input
+                      type="text"
+                      value={expiryWarningInput}
+                      onChange={(e) => setExpiryWarningInput(e.target.value)}
+                      placeholder="7, 2"
+                      className="w-full px-3 py-1.5 text-xs font-medium bg-[var(--bg-surface)] text-[var(--text-ink)] border border-[var(--border-hairline)] rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--flame-accent)]"
+                    />
+                    <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                      Comma-separated days before expiry
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-medium text-[var(--text-ink)] mb-1">
+                    Evening Reminder Time ({timezone})
+                  </label>
+                  <input
+                    type="time"
+                    value={reminderTime}
+                    onChange={(e) => setReminderTime(e.target.value)}
+                    className="w-full px-3 py-1.5 text-xs font-medium bg-[var(--bg-surface)] text-[var(--text-ink)] border border-[var(--border-hairline)] rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--flame-accent)]"
+                  />
+                  <p className="text-[10px] text-[var(--text-muted)] mt-1">
+                    Default 19:00. Quiet hours (9:00 PM–7:00 AM WAT) always hold until 7:00 AM.
+                  </p>
+                </div>
+              </div>
+            )
+          )}
+
+          {/* Plain-English Rule Summary */}
+          <p className="text-[11px] text-[var(--text-ink)] bg-[var(--bg-surface)] px-3 py-2 rounded-lg border border-[var(--border-hairline)] leading-relaxed">
+            {describeReminderRules({
+              type: isCourse ? 'course' : 'daily',
+              remindersEnabled,
+              reminderTime,
+              timezone,
+              inactivityDays,
+              maxNudges,
+              accessMode,
+              expiryWarningDays: parsedExpiryWarningDays,
+            })}
+          </p>
+
+          {/* Last-Run Info & 7-Day Send Count */}
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] pt-1">
+            <span className="inline-flex items-center gap-1.5">
+              <Bell size={12} className="text-[var(--flame-accent)]" />
+              <span>
+                Sent in last 7 days:{' '}
+                <strong className="text-[var(--text-ink)]">
+                  {reminderStats ? reminderStats.sent_last_7_days : 0}
+                </strong>
+                {reminderStats && reminderStats.manual_last_7_days > 0
+                  ? ` (${reminderStats.manual_last_7_days} manual)`
+                  : ''}
+              </span>
+            </span>
+
+            <span className="inline-flex items-center gap-1.5">
+              <Clock size={12} />
+              <span>
+                Last check:{' '}
+                {reminderStats?.last_run_at
+                  ? `${new Date(reminderStats.last_run_at).toLocaleString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}${reminderStats.last_run_deferred_quiet_hours ? ' (quiet hours)' : ''}`
+                  : 'Not run yet'}
+              </span>
+            </span>
+          </div>
+        </div>
 
         {/* Shareable Link Box */}
         <div className="p-3.5 bg-[var(--bg-subtle)] rounded-xl border border-[var(--border-hairline)] space-y-2">

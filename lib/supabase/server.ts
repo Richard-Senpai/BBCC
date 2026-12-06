@@ -1,7 +1,25 @@
 import { cache } from 'react'
 import { createServerClient } from '@supabase/ssr'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { cookies } from 'next/headers'
 import type { Database, Profile } from '@/lib/types'
+
+/**
+ * Service-role Supabase client for background cron endpoints (authenticated via CRON_SECRET).
+ * Never expose to the browser. Returns null if SUPABASE_SERVICE_ROLE_KEY is not configured.
+ */
+export function createServiceClient() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!url || !serviceKey) return null
+
+  return createSupabaseClient<Database>(url, serviceKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+    },
+  })
+}
 
 /**
  * Server-side Supabase client.

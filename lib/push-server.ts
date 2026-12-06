@@ -1,6 +1,7 @@
 import webpush from 'web-push'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
-import type { PushCategory, PushPayload, PushDispatchResult } from '@/lib/types'
+import type { Database, PushCategory, PushPayload, PushDispatchResult } from '@/lib/types'
 
 let vapidConfigured = false
 
@@ -34,7 +35,8 @@ function ensureVapidConfigured(): boolean {
 export async function sendPushToUsers(
   userIds: string[],
   category: PushCategory,
-  payload: PushPayload
+  payload: PushPayload,
+  options?: { supabaseClient?: SupabaseClient<Database> }
 ): Promise<PushDispatchResult> {
   if (!userIds || userIds.length === 0) {
     return { success: true, eligibleUsers: 0, sent: 0, failed: 0, cleaned: 0 }
@@ -52,13 +54,18 @@ export async function sendPushToUsers(
     }
   }
 
-  const supabase = await createClient()
+  const supabase = options?.supabaseClient ?? (await createClient())
 
   // 1. Identify category toggle column
-  let categoryColumn: 'new_day_enabled' | 'announcements_enabled' | 'chat_enabled' = 'announcements_enabled'
+  let categoryColumn:
+    | 'new_day_enabled'
+    | 'announcements_enabled'
+    | 'chat_enabled'
+    | 'reminders_enabled' = 'announcements_enabled'
   if (category === 'new_day') categoryColumn = 'new_day_enabled'
   if (category === 'announcements') categoryColumn = 'announcements_enabled'
   if (category === 'chat') categoryColumn = 'chat_enabled'
+  if (category === 'reminders') categoryColumn = 'reminders_enabled'
 
   // 2. Query eligible approved members who have this category enabled
   const { data: eligibleProfiles, error: profError } = await supabase

@@ -24,11 +24,13 @@ export interface MemberRosterItem {
 interface MemberRosterTableProps {
   members: MemberRosterItem[]
   durationDays?: number
+  challengeId?: string
 }
 
 export default function MemberRosterTable({
   members: initialMembers,
   durationDays = 40,
+  challengeId,
 }: MemberRosterTableProps) {
   const [membersList, setMembersList] = useState<MemberRosterItem[]>(initialMembers)
   const [search, setSearch] = useState('')
@@ -55,10 +57,9 @@ export default function MemberRosterTable({
     return matchesSearch && matchesUnit
   })
 
-  function handleAction(memberName: string, action: string) {
-    setActionNotice(`Pastoral action "${action}" triggered for ${memberName}`)
-    setTimeout(() => setActionNotice(null), 3500)
-  }
+  const accountabilityHref = challengeId
+    ? `/admin/analytics?challenge=${challengeId}`
+    : '/admin/analytics'
 
   function handleOpenTagModal(member: MemberRosterItem) {
     setTagModalMember(member)
@@ -267,25 +268,14 @@ export default function MemberRosterTable({
                           <span>View</span>
                         </Link>
 
-                        {member.current_streak >= 7 ? (
-                          <button
-                            type="button"
-                            onClick={() => handleAction(member.full_name, 'Commend')}
-                            className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--olive-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <span>Commend</span>
-                            <Award size={13} strokeWidth={1.75} className="shrink-0" />
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => handleAction(member.full_name, 'Remind')}
-                            className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--flame-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5 cursor-pointer"
-                          >
-                            <span>Remind</span>
-                            <Bell size={13} strokeWidth={1.75} className="shrink-0" />
-                          </button>
-                        )}
+                        <Link
+                          href={accountabilityHref}
+                          className="min-h-[44px] px-2.5 py-1.5 text-xs font-medium text-[var(--flame-accent)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] rounded-xl border border-[var(--border-hairline)] transition flex items-center gap-1.5"
+                          title="Open real Accountability & Reminders tool"
+                        >
+                          <span>Follow up</span>
+                          <Bell size={13} strokeWidth={1.75} className="shrink-0" />
+                        </Link>
                       </div>
                     </td>
                   </tr>
